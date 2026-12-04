@@ -1,0 +1,3 @@
+name = "cinemapp-tmdb-proxy"
+main = "tmdb-proxy.js"
+compatibility_date = "2026-01-01"

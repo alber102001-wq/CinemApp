@@ -1,0 +1,6 @@
+{
+  "name": "CinemApp",
+  "description": "Videoteca personal de películas y series en cintas VHS con lomos procedurales, reseñas, estadísticas anuales y copia en la nube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

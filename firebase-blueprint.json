@@ -1,0 +1,47 @@
+{
+  "entities": {
+    "Film": {
+      "title": "Film",
+      "description": "A movie or TV series VHS tape entry in the user's CinemApp shelf collection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated owner UID matching request.auth.uid." },
+        "type": { "type": "string", "enum": ["movie", "tv"], "description": "Media type: movie or tv." },
+        "title": { "type": "string", "description": "Display title of the movie or series." },
+        "year": { "type": "string", "description": "Release year (4-digit string)." },
+        "rating": { "type": "number", "description": "User rating from 0.0 to 5.0 in 0.5 increments." },
+        "review": { "type": "string", "description": "Optional user review text." },
+        "watched": { "type": "string", "description": "ISO date string YYYY-MM-DD when watched." },
+        "addedAt": { "type": "integer", "description": "Epoch milliseconds when added." },
+        "pos": { "type": "integer", "description": "Sort position value for manual ordering." },
+        "tmdbId": { "type": "integer", "description": "TMDB numeric media ID." },
+        "mt": { "type": "string", "enum": ["movie", "tv"], "description": "TMDB media type." },
+        "posterPath": { "type": "string", "description": "TMDB poster relative path." },
+        "poster": { "type": "string", "description": "Optional custom base64 data URI poster." },
+        "logoPath": { "type": "string", "description": "TMDB logo relative path." },
+        "director": { "type": "string", "description": "Director or creator name." },
+        "cast": { "type": "array", "description": "Up to two lead actor names." },
+        "genres": { "type": "array", "description": "List of TMDB integer genre IDs." },
+        "arch": { "type": "string", "description": "Optional VHS spine archetype override." },
+        "font": { "type": "integer", "description": "Optional VHS spine font index override." },
+        "scheme": { "type": "integer", "description": "Optional VHS spine color scheme index override." },
+        "detail": { "type": "boolean", "description": "Optional spine poster crop detail toggle." },
+        "fx": { "type": "number", "description": "Horizontal crop focus point 0.0..1.0." },
+        "fy": { "type": "number", "description": "Vertical crop focus point 0.0..1.0." },
+        "seed": { "type": "integer", "description": "Wear/distress seed counter." },
+        "v": { "type": "integer", "description": "Art version counter." },
+        "enr": { "type": "integer", "description": "TMDB enrichment attempted flag." },
+        "pending": { "type": "boolean", "description": "Whether the tape is marked as pending (RESERVADA)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp() on mutation." }
+      },
+      "required": ["userId", "type", "title", "rating", "review", "addedAt", "pos", "v", "pending", "cast", "genres", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/films/{filmId}": {
+      "schema": { "$ref": "#/entities/Film" },
+      "description": "User-scoped subcollection storing all VHS tape entries belonging to the authenticated Google user."
+    }
+  }
+}

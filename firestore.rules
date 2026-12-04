@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidFilm(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.type is string && (data.type == 'movie' || data.type == 'tv') &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+             data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+             data.review is string && data.review.size() <= 5000 &&
+             data.addedAt is int && data.addedAt >= 0 &&
+             data.pos is int && data.pos >= 0 &&
+             data.v is int && data.v >= 0 &&
+             data.pending is bool &&
+             data.cast is list && data.cast.size() <= 10 && (data.cast.size() == 0 || data.cast[0] is string) &&
+             data.genres is list && data.genres.size() <= 20 && (data.genres.size() == 0 || data.genres[0] is int) &&
+             (!('year' in data) || data.year == null || (data.year is string && data.year.size() <= 16)) &&
+             (!('watched' in data) || data.watched == null || (data.watched is string && data.watched.size() <= 32)) &&
+             (!('tmdbId' in data) || data.tmdbId == null || (data.tmdbId is int && data.tmdbId > 0)) &&
+             (!('mt' in data) || data.mt == null || (data.mt is string && (data.mt == 'movie' || data.mt == 'tv'))) &&
+             (!('posterPath' in data) || data.posterPath == null || (data.posterPath is string && data.posterPath.size() <= 500)) &&
+             (!('poster' in data) || data.poster == null || (data.poster is string && data.poster.size() <= 250000)) &&
+             (!('logoPath' in data) || data.logoPath == null || (data.logoPath is string && data.logoPath.size() <= 500)) &&
+             (!('director' in data) || data.director == null || (data.director is string && data.director.size() <= 200)) &&
+             (!('arch' in data) || data.arch == null || (data.arch is string && data.arch.size() <= 40)) &&
+             (!('font' in data) || data.font == null || (data.font is int && data.font >= -1 && data.font <= 100)) &&
+             (!('scheme' in data) || data.scheme == null || (data.scheme is int && data.scheme >= -1 && data.scheme <= 10)) &&
+             (!('detail' in data) || data.detail == null || data.detail is bool) &&
+             (!('fx' in data) || data.fx == null || (data.fx is number && data.fx >= 0 && data.fx <= 1)) &&
+             (!('fy' in data) || data.fy == null || (data.fy is number && data.fy >= 0 && data.fy <= 1)) &&
+             (!('seed' in data) || data.seed == null || (data.seed is int && data.seed >= 0)) &&
+             (!('enr' in data) || data.enr == null || (data.enr is int && data.enr >= 0 && data.enr <= 10));
+    }
+
+    match /users/{userId}/films/{filmId} {
+      allow get: if isOwner(userId) && isValidId(filmId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(filmId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'type', 'title', 'rating', 'review',
+                         'addedAt', 'pos', 'v', 'pending', 'cast', 'genres',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'type', 'title', 'year', 'rating', 'review',
+                         'watched', 'addedAt', 'pos', 'tmdbId', 'mt', 'posterPath',
+                         'poster', 'logoPath', 'director', 'cast', 'genres',
+                         'arch', 'font', 'scheme', 'detail', 'fx', 'fy', 'seed',
+                         'v', 'enr', 'pending', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidFilm(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(filmId) &&
+                       isValidFilm(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time && (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['pos', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'type', 'title', 'year', 'rating', 'review',
+                           'watched', 'pos', 'tmdbId', 'mt', 'posterPath',
+                           'poster', 'logoPath', 'director', 'cast', 'genres',
+                           'arch', 'font', 'scheme', 'detail', 'fx', 'fy', 'seed',
+                           'v', 'enr', 'pending', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(filmId);
+    }
+  }
+}
