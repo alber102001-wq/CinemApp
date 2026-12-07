@@ -11,8 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,6 +79,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -137,9 +144,13 @@ fun ShelfScreen(
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = menuOpen) {
-        menuOpen = false
-    }
+        BackHandler(enabled = menuOpen || state.isVisiting) {
+            if (menuOpen) {
+                menuOpen = false
+            } else if (state.isVisiting) {
+                viewModel.exitVisitMode()
+            }
+        }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -224,17 +235,47 @@ fun ShelfScreen(
                 .fillMaxSize()
                 .clipToBounds()
                 .pointerInput(Unit) {
-                    detectTransformGestures { centroid, pan, gestureZoom, _ ->
-                        if (menuOpen) menuOpen = false
-                        val oldZ = zoom
-                        val nz = (oldZ * gestureZoom).coerceIn(latestFitZ, maxZ)
-                        val ratio = nz / oldZ
-                        val rawX = centroid.x - (centroid.x - panX) * ratio + pan.x
-                        val rawY = centroid.y - (centroid.y - panY) * ratio + pan.y
-                        zoom = nz
-                        val (cx, cy) = latestClamp(nz, rawX, rawY)
-                        panX = cx
-                        panY = cy
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var zoomGesture = 1f
+                        var panMotion = Offset.Zero
+                        var pastTouchSlop = false
+                        val touchSlop = viewConfiguration.touchSlop
+
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val canceled = event.changes.any { !it.pressed && !it.changedToUpIgnoreConsumed() }
+                            if (!canceled) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                if (!pastTouchSlop) {
+                                    zoomGesture *= zoomChange
+                                    panMotion += panChange
+                                    val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                    val zoomMotion = abs(1f - zoomGesture) * centroidSize
+                                    val panDist = panMotion.getDistance()
+                                    if (event.changes.size >= 2 || zoomMotion > touchSlop || panDist > touchSlop) {
+                                        pastTouchSlop = true
+                                    }
+                                }
+                                if (pastTouchSlop) {
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    if (centroid != Offset.Unspecified && (zoomChange != 1f || panChange != Offset.Zero)) {
+                                        if (menuOpen) menuOpen = false
+                                        val oldZ = zoom
+                                        val nz = (oldZ * zoomChange).coerceIn(latestFitZ, maxZ)
+                                        val ratio = nz / oldZ
+                                        val rawX = centroid.x - (centroid.x - panX) * ratio + panChange.x
+                                        val rawY = centroid.y - (centroid.y - panY) * ratio + panChange.y
+                                        zoom = nz
+                                        val (cx, cy) = latestClamp(nz, rawX, rawY)
+                                        panX = cx
+                                        panY = cy
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
                 },
         ) {
@@ -387,7 +428,7 @@ fun ShelfScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             GlassCircleButton(
                 onClick = {
                     menuPage = MenuPage.MAIN
@@ -398,52 +439,154 @@ fun ShelfScreen(
             ) {
                 Text("⇅", fontSize = 18.sp, color = CinemaText, fontWeight = FontWeight.SemiBold)
             }
-        }
-
-        // Floating Counter Pill (#cnt) - clickable to open Year Statistics!
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 60.dp),
-        ) {
-            GlassSurface(
-                modifier = Modifier
-                    .testTag("stats_counter_pill")
-                    .clickable {
-                        menuOpen = false
-                        viewModel.openYearStats()
-                    },
+            Spacer(modifier = Modifier.width(8.dp))
+            GlassCircleButton(
+                onClick = {
+                    menuOpen = false
+                    viewModel.openProfile()
+                },
+                modifier = Modifier.testTag("profile_button"),
+                containerColor = if (state.incomingRequests.isNotEmpty()) CinemaAccent.copy(alpha = 0.55f) else CinemaGlass,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = state.counterLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CinemaText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (state.searchQuery.isNotBlank()) {
-                        Text(
-                            text = "✕",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CinemaTextSecondary,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { viewModel.setSearchQuery("") }
-                                .padding(horizontal = 4.dp),
+                Box(contentAlignment = Alignment.Center) {
+                    val own = state.ownProfile
+                    if (own != null) {
+                        ProfileAvatarBadge(
+                            displayName = own.displayName,
+                            colorIndex = own.avatarColor,
+                            size = 28.dp,
                         )
                     } else {
-                        Text(
-                            text = "📊",
-                            fontSize = 11.sp,
+                        Text("👤", fontSize = 16.sp, color = CinemaText)
+                    }
+                    if (state.incomingRequests.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF453A)),
                         )
+                    }
+                }
+            }
+        }
+
+        // Visit Mode Banner or Floating Counter Pill (#cnt)
+        if (state.isVisiting && state.visitingProfile != null) {
+            val vp = state.visitingProfile
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 60.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GlassSurface(
+                    containerColor = CinemaAccent.copy(alpha = 0.34f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ProfileAvatarBadge(vp.displayName, vp.avatarColor, size = 20.dp)
+                        Text(
+                            text = "@${vp.handle}" + if (state.commonTitlesCount > 0) " · ${state.commonTitlesCount} en común" else "",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CinemaText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .clickable { viewModel.exitVisitMode() }
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = "Volver a la mía",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CinemaText,
+                            )
+                        }
+                    }
+                }
+                GlassSurface(
+                    modifier = Modifier
+                        .testTag("stats_counter_pill")
+                        .clickable {
+                            menuOpen = false
+                            viewModel.openYearStats()
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = state.counterLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CinemaText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(text = "📊", fontSize = 11.sp)
+                    }
+                }
+            }
+        } else {
+            // Floating Counter Pill (#cnt) - clickable to open Year Statistics!
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 60.dp),
+            ) {
+                GlassSurface(
+                    modifier = Modifier
+                        .testTag("stats_counter_pill")
+                        .clickable {
+                            menuOpen = false
+                            viewModel.openYearStats()
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = state.counterLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CinemaText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (state.searchQuery.isNotBlank()) {
+                            Text(
+                                text = "✕",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CinemaTextSecondary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { viewModel.setSearchQuery("") }
+                                    .padding(horizontal = 4.dp),
+                            )
+                        } else {
+                            Text(
+                                text = "📊",
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
                 }
             }
@@ -469,25 +612,27 @@ fun ShelfScreen(
             }
         }
 
-        // Bottom-right FAB (+)
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 16.dp, bottom = 16.dp)
-                .size(58.dp)
-                .shadow(14.dp, CircleShape, ambientColor = CinemaAccent, spotColor = CinemaAccent)
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF3D9BFF), CinemaAccent)))
-                .border(0.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                .testTag("add_film_fab")
-                .clickable {
-                    menuOpen = false
-                    viewModel.openAddFilm()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("+", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Light)
+        // Bottom-right FAB (+) - hidden in Visit Mode
+        if (!state.isVisiting) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 16.dp, bottom = 16.dp)
+                    .size(58.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = CinemaAccent, spotColor = CinemaAccent)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF3D9BFF), CinemaAccent)))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                    .testTag("add_film_fab")
+                    .clickable {
+                        menuOpen = false
+                        viewModel.openAddFilm()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Light)
+            }
         }
     }
 }

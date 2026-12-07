@@ -28,6 +28,7 @@ import com.example.ui.auth.GoogleAuthOutcome
 import com.example.ui.auth.authStateFlow
 import com.example.ui.components.AddFilmOverlay
 import com.example.ui.components.FilmDetailOverlay
+import com.example.ui.components.ProfileOverlay
 import com.example.ui.components.SettingsOverlay
 import com.example.ui.components.SharePreviewOverlay
 import com.example.ui.components.ShelfScreen
@@ -120,7 +121,12 @@ class MainActivity : ComponentActivity() {
                                 is ActiveOverlay.FilmDetail -> {
                                     val film = state.allFilms.firstOrNull { it.id == ov.filmId }
                                     if (film != null) {
-                                        FilmDetailOverlay(film = film, viewModel = viewModel)
+                                        FilmDetailOverlay(
+                                            film = film,
+                                            isReadOnlyVisit = state.isVisiting,
+                                            ownMatch = if (state.isVisiting) viewModel.findOwnMatch(film) else null,
+                                            viewModel = viewModel,
+                                        )
                                     }
                                 }
                                 ActiveOverlay.AddFilm -> {
@@ -136,6 +142,12 @@ class MainActivity : ComponentActivity() {
                                                 GoogleAuthHelper.signOut(this@MainActivity)
                                             }
                                         },
+                                    )
+                                }
+                                ActiveOverlay.Profile -> {
+                                    ProfileOverlay(
+                                        state = state,
+                                        viewModel = viewModel,
                                     )
                                 }
                                 is ActiveOverlay.YearStats -> {

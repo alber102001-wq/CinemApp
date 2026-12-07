@@ -55,9 +55,112 @@ service cloud.firestore {
              (!('enr' in data) || data.enr == null || (data.enr is int && data.enr >= 0 && data.enr <= 10));
     }
 
+    match /profiles/{userId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'handle', 'handleLower', 'displayName', 'displayNameLower',
+                         'bio', 'avatarColor', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'handle', 'handleLower', 'displayName', 'displayNameLower',
+                         'bio', 'avatarColor', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().userId == userId &&
+                       incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
+                       incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
+                       incoming().handleLower is string && incoming().handleLower == incoming().handle.lower() &&
+                       incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
+                       incoming().displayNameLower is string && incoming().displayNameLower == incoming().displayName.lower() &&
+                       incoming().bio is string && incoming().bio.size() <= 160 &&
+                       incoming().avatarColor is int && incoming().avatarColor >= 0 && incoming().avatarColor <= 20 &&
+                       incoming().isPublic is bool &&
+                       incoming().movieCount is int && incoming().movieCount >= 0 &&
+                       incoming().tvCount is int && incoming().tvCount >= 0 &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isOwner(userId) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'handle', 'handleLower', 'displayName', 'displayNameLower',
+                         'bio', 'avatarColor', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
+                       incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
+                       incoming().handleLower is string && incoming().handleLower == incoming().handle.lower() &&
+                       incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
+                       incoming().displayNameLower is string && incoming().displayNameLower == incoming().displayName.lower() &&
+                       incoming().bio is string && incoming().bio.size() <= 160 &&
+                       incoming().avatarColor is int && incoming().avatarColor >= 0 && incoming().avatarColor <= 20 &&
+                       incoming().isPublic is bool &&
+                       incoming().movieCount is int && incoming().movieCount >= 0 &&
+                       incoming().tvCount is int && incoming().tvCount >= 0 &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      match /followers/{followerId} {
+        allow get, list: if isOwner(userId) || isOwner(followerId);
+        allow create: if isSignedIn() &&
+                         incoming().keys().hasAll(['followerId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['followerId', 'createdAt']) &&
+                         incoming().followerId == followerId &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time && (
+                           (isOwner(followerId) && followerId != userId &&
+                             get(/databases/$(database)/documents/profiles/$(userId)).data.isPublic == true) ||
+                           (isOwner(userId) &&
+                             exists(/databases/$(database)/documents/users/$(userId)/friendRequests/$(followerId)))
+                         );
+        allow delete: if isOwner(userId) || isOwner(followerId);
+      }
+    }
+
+    match /users/{userId}/following/{targetId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isSignedIn() &&
+                       targetId != userId &&
+                       incoming().keys().hasAll(['targetId', 'handle', 'displayName', 'avatarColor', 'addedAt']) &&
+                       incoming().keys().hasOnly(['targetId', 'handle', 'displayName', 'avatarColor', 'addedAt']) &&
+                       incoming().targetId == targetId &&
+                       incoming().handle is string && incoming().handle.size() >= 1 && incoming().handle.size() <= 30 &&
+                       incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
+                       incoming().avatarColor is int && incoming().avatarColor >= 0 && incoming().avatarColor <= 20 &&
+                       incoming().addedAt is int && incoming().addedAt >= 0 && (
+                         (isOwner(userId) &&
+                           get(/databases/$(database)/documents/profiles/$(targetId)).data.isPublic == true) ||
+                         (isOwner(targetId) &&
+                           exists(/databases/$(database)/documents/users/$(targetId)/friendRequests/$(userId)))
+                       );
+      allow delete: if isOwner(userId) || isOwner(targetId);
+    }
+
+    match /users/{userId}/friendRequests/{requesterId} {
+      allow get, list: if isOwner(userId) || isOwner(requesterId);
+      allow create: if isOwner(requesterId) &&
+                       requesterId != userId &&
+                       incoming().keys().hasAll(['requesterId', 'handle', 'displayName', 'avatarColor', 'createdAt']) &&
+                       incoming().keys().hasOnly(['requesterId', 'handle', 'displayName', 'avatarColor', 'createdAt']) &&
+                       incoming().requesterId == requesterId &&
+                       incoming().handle is string && incoming().handle.size() >= 1 && incoming().handle.size() <= 30 &&
+                       incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
+                       incoming().avatarColor is int && incoming().avatarColor >= 0 && incoming().avatarColor <= 20 &&
+                       incoming().createdAt is int && incoming().createdAt >= 0;
+      allow delete: if isOwner(userId) || isOwner(requesterId);
+    }
+
+    function canReadUserFilms(userId) {
+      return isOwner(userId) || (
+        isSignedIn() && (
+          get(/databases/$(database)/documents/profiles/$(userId)).data.isPublic == true ||
+          exists(/databases/$(database)/documents/profiles/$(userId)/followers/$(request.auth.uid))
+        )
+      );
+    }
+
     match /users/{userId}/films/{filmId} {
-      allow get: if isOwner(userId) && isValidId(filmId);
-      allow list: if isOwner(userId);
+      allow get: if canReadUserFilms(userId) && isValidId(filmId);
+      allow list: if canReadUserFilms(userId);
 
       allow create: if isOwner(userId) &&
                        isValidId(filmId) &&

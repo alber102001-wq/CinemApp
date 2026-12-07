@@ -115,6 +115,14 @@ class FilmStorage(context: Context) {
         }
     }
 
+    fun clearLocalFilms() {
+        runCatching {
+            if (filmsFile.exists()) filmsFile.delete()
+            if (filmsTmpFile.exists()) filmsTmpFile.delete()
+            stamp = 0L
+        }
+    }
+
     fun spineKey(f: Film): String =
         "s_${safeId(f.id)}_${f.v}_${VhsCatalog.ART_VERSION}_${f.artSignature()}.jpg"
 

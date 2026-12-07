@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -85,6 +86,8 @@ import kotlin.math.sin
 fun FilmDetailOverlay(
     film: Film,
     viewModel: CinemAppViewModel,
+    isReadOnlyVisit: Boolean = false,
+    ownMatch: Film? = null,
 ) {
     BackHandler { viewModel.closeOverlay() }
 
@@ -141,6 +144,7 @@ fun FilmDetailOverlay(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -286,6 +290,63 @@ fun FilmDetailOverlay(
                     modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
                 )
 
+                if (isReadOnlyVisit) {
+                    // Read-only Visit Mode: Rating + Review + Comparison + Add to Pending
+                    if (ownMatch != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CinemaAccent.copy(alpha = 0.16f))
+                                .border(0.6.dp, CinemaAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            val matchText = when {
+                                ownMatch.isPending -> "Ya la tienes en tus Pendientes"
+                                ownMatch.rating > 0f -> "Tú también la viste · Tu nota: ★ ${String.format(Locale.US, "%.1f", ownMatch.rating)}"
+                                else -> "Ya la tienes en tu videoteca"
+                            }
+                            Text(
+                                text = matchText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CinemaText,
+                            )
+                        }
+                    }
+
+                    GlassGroup {
+                        GlassListRow {
+                            Text("Valoración", fontSize = 16.sp, color = CinemaText)
+                            Text(
+                                text = if (film.isPending) "Pendiente (RESERVADA)" else String.format(Locale.US, "★ %.1f / 5", film.rating),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (film.isPending) CinemaTextSecondary else com.example.ui.theme.CinemaGold,
+                            )
+                        }
+                        if (film.review.isNotBlank()) {
+                            GlassDivider()
+                            Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                                Text("Reseña", fontSize = 12.sp, color = CinemaTextSecondary)
+                                Spacer(Modifier.height(4.dp))
+                                Text(film.review, fontSize = 15.sp, color = CinemaText, lineHeight = 21.sp)
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    if (ownMatch == null) {
+                        CinemaPillButton(
+                            text = "Añadir a mis Pendientes",
+                            primary = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { viewModel.addFriendFilmToPending(film) },
+                        )
+                    }
+                } else {
                 // Rating & Pending card
                 GlassGroup {
                     GlassListRow {
@@ -553,6 +614,7 @@ fun FilmDetailOverlay(
                         }
                     }
                 }
+                } // end !isReadOnlyVisit
 
                 Spacer(Modifier.height(32.dp))
             }

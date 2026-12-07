@@ -21,10 +21,14 @@ import com.example.art.VhsArtEngine
 import com.example.art.WoodTextures
 import com.example.data.FilmStorage
 import com.example.data.FirestoreFilmRepository
+import com.example.data.SocialRepository
 import com.example.data.TmdbClient
 import com.example.model.Film
+import com.example.model.FriendEntry
+import com.example.model.FriendRequest
 import com.example.model.SortOrder
 import com.example.model.TmdbDetailsResult
+import com.example.model.UserProfile
 import com.example.model.VhsCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +59,7 @@ sealed interface ActiveOverlay {
     data class FilmDetail(val filmId: String) : ActiveOverlay
     data object AddFilm : ActiveOverlay
     data object Settings : ActiveOverlay
+    data object Profile : ActiveOverlay
     data class YearStats(val selectedYear: String) : ActiveOverlay
 }
 
@@ -64,6 +69,7 @@ sealed interface SharePreviewTarget {
 }
 
 data class CinemAppUiState(
+    val ownFilms: List<Film> = emptyList(),
     val allFilms: List<Film> = emptyList(),
     val tab: String = "movie",
     val sortOrder: SortOrder = SortOrder.ADDED,
@@ -88,7 +94,15 @@ data class CinemAppUiState(
     val authorName: String = VhsCatalog.DEFAULT_AUTHOR,
     val cacheBytes: Long = 0L,
     val toastMessage: String? = null,
-)
+    val ownProfile: UserProfile? = null,
+    val following: List<FriendEntry> = emptyList(),
+    val incomingRequests: List<FriendRequest> = emptyList(),
+    val visitingProfile: UserProfile? = null,
+    val isLoadingFriend: Boolean = false,
+    val commonTitlesCount: Int = 0,
+) {
+    val isVisiting: Boolean get() = visitingProfile != null
+}
 
 class CinemAppViewModel(
     private val appContext: Context,
@@ -97,6 +111,7 @@ class CinemAppViewModel(
     val artEngine: VhsArtEngine,
     val shareGen: ShareImageGenerator,
     private val firestoreRepo: FirestoreFilmRepository,
+    private val socialRepo: SocialRepository,
     private val currentUserId: String,
     val userDisplayName: String?,
     val userEmail: String?,
@@ -132,8 +147,12 @@ class CinemAppViewModel(
 
     private var observeJob: Job? = null
     private var enrichJob: Job? = null
+    private var profileJob: Job? = null
+    private var followingJob: Job? = null
+    private var requestsJob: Job? = null
     private var initialMigrationChecked = false
     private var initialEnrichStarted = false
+    private var profileEnsured = false
 
     init {
         boot()
@@ -147,6 +166,40 @@ class CinemAppViewModel(
         }
         refreshCacheSize()
         startCloudObservation()
+        startSocialObservation()
+    }
+
+    private fun startSocialObservation() {
+        profileJob?.cancel()
+        profileJob = viewModelScope.launch {
+            if (!profileEnsured) {
+                profileEnsured = true
+                val cur = _uiState.value.ownFilms
+                val movies = cur.count { it.type == "movie" }
+                val tvs = cur.count { it.type == "tv" }
+                socialRepo.ensureOwnProfile(currentUserId, userDisplayName, movies, tvs)
+            }
+            socialRepo.observeOwnProfile(currentUserId).collect { prof ->
+                if (prof != null) {
+                    _uiState.update { st ->
+                        val effectiveAuthor = storage.customAuthorOrNull ?: prof.displayName
+                        st.copy(ownProfile = prof, authorName = effectiveAuthor)
+                    }
+                }
+            }
+        }
+        followingJob?.cancel()
+        followingJob = viewModelScope.launch {
+            socialRepo.observeFollowing(currentUserId).collect { list ->
+                _uiState.update { it.copy(following = list) }
+            }
+        }
+        requestsJob?.cancel()
+        requestsJob = viewModelScope.launch {
+            socialRepo.observeIncomingRequests(currentUserId).collect { list ->
+                _uiState.update { it.copy(incomingRequests = list) }
+            }
+        }
     }
 
     private fun startCloudObservation() {
@@ -191,10 +244,18 @@ class CinemAppViewModel(
                     }
 
                     val cleanedCount = withContext(Dispatchers.IO) { storage.pruneOrphanArt(cloudFilms) }
-                    updateFilmsState(
+                    updateOwnFilmsState(
                         films = cloudFilms,
                         syncStatus = "Sincronizado con Google",
                     )
+                    val moviesCount = cloudFilms.count { it.type == "movie" }
+                    val tvCount = cloudFilms.count { it.type == "tv" }
+                    val curProf = _uiState.value.ownProfile
+                    if (curProf != null && (curProf.movieCount != moviesCount || curProf.tvCount != tvCount)) {
+                        viewModelScope.launch {
+                            socialRepo.syncFilmCounts(currentUserId, moviesCount, tvCount)
+                        }
+                    }
                     if (cleanedCount > 0) {
                         refreshCacheSize()
                     }
@@ -215,6 +276,14 @@ class CinemAppViewModel(
         observeJob = null
         enrichJob?.cancel()
         enrichJob = null
+        profileJob?.cancel()
+        profileJob = null
+        followingJob?.cancel()
+        followingJob = null
+        requestsJob?.cancel()
+        requestsJob = null
+        spineMemCache.evictAll()
+        storage.clearLocalFilms()
     }
 
     fun retrySync() {
@@ -242,16 +311,28 @@ class CinemAppViewModel(
         spineMemCache.snapshot().keys.filter { it.startsWith(prefix) }.forEach { spineMemCache.remove(it) }
     }
 
-    private fun updateFilmsState(films: List<Film>, syncStatus: String? = null) {
+    private fun updateOwnFilmsState(films: List<Film>, syncStatus: String? = null) {
         _uiState.update { st ->
-            recomputeShelf(
+            val nextOwn = films
+            if (st.isVisiting) {
                 st.copy(
-                    allFilms = films,
+                    ownFilms = nextOwn,
                     isSyncing = false,
                     syncError = null,
                     syncStatus = syncStatus ?: st.syncStatus,
+                    commonTitlesCount = computeCommonCount(nextOwn, st.allFilms),
                 )
-            )
+            } else {
+                recomputeShelf(
+                    st.copy(
+                        ownFilms = nextOwn,
+                        allFilms = nextOwn,
+                        isSyncing = false,
+                        syncError = null,
+                        syncStatus = syncStatus ?: st.syncStatus,
+                    )
+                )
+            }
         }
     }
 
@@ -259,12 +340,12 @@ class CinemAppViewModel(
         var yf = st.yearFilter
         if (yf != "all" && yf != "none" && st.allFilms.none { it.type == st.tab && it.watchedYear == yf }) {
             yf = "all"
-            storage.yearFilter = yf
+            if (!st.isVisiting) storage.yearFilter = yf
         }
         var gf = st.genreFilter
         if (gf != null && st.allFilms.none { it.type == st.tab && it.genres.contains(gf) }) {
             gf = null
-            storage.genreFilter = null
+            if (!st.isVisiting) storage.genreFilter = null
         }
 
         val filtered = st.allFilms.filter { f ->
@@ -413,17 +494,17 @@ class CinemAppViewModel(
     }
 
     fun setYearFilter(year: String) {
-        storage.yearFilter = year
+        if (!_uiState.value.isVisiting) storage.yearFilter = year
         _uiState.update { recomputeShelf(it.copy(yearFilter = year)) }
     }
 
     fun setGenreFilter(genreId: Int?) {
-        storage.genreFilter = genreId
+        if (!_uiState.value.isVisiting) storage.genreFilter = genreId
         _uiState.update { recomputeShelf(it.copy(genreFilter = genreId)) }
     }
 
     fun setPendingOnly(pending: Boolean) {
-        storage.pendingOnly = pending
+        if (!_uiState.value.isVisiting) storage.pendingOnly = pending
         _uiState.update { recomputeShelf(it.copy(pendingOnly = pending)) }
     }
 
@@ -432,9 +513,11 @@ class CinemAppViewModel(
     }
 
     fun clearAllFilters() {
-        storage.yearFilter = "all"
-        storage.genreFilter = null
-        storage.pendingOnly = false
+        if (!_uiState.value.isVisiting) {
+            storage.yearFilter = "all"
+            storage.genreFilter = null
+            storage.pendingOnly = false
+        }
         _uiState.update {
             recomputeShelf(it.copy(yearFilter = "all", genreFilter = null, pendingOnly = false, searchQuery = ""))
         }
@@ -459,7 +542,7 @@ class CinemAppViewModel(
 
     fun findDuplicate(tmdbId: Int?, title: String, type: String): Film? {
         val normTitle = VhsCatalog.normalizeText(title)
-        return _uiState.value.allFilms.firstOrNull { existing ->
+        return _uiState.value.ownFilms.firstOrNull { existing ->
             if (tmdbId != null && existing.tmdbId != null && existing.tmdbId == tmdbId && existing.type == type) {
                 true
             } else if (normTitle.isNotBlank() && existing.type == type) {
@@ -467,6 +550,19 @@ class CinemAppViewModel(
             } else {
                 false
             }
+        }
+    }
+
+    fun findOwnMatch(film: Film): Film? = findDuplicate(film.tmdbId, film.title, film.type)
+
+    private fun computeCommonCount(mine: List<Film>, theirs: List<Film>): Int {
+        if (mine.isEmpty() || theirs.isEmpty()) return 0
+        val myTmdb = mine.mapNotNull { f -> f.tmdbId?.let { "${f.type}:$it" } }.toHashSet()
+        val myTitles = mine.map { "${it.type}:${VhsCatalog.normalizeText(it.title)}" }.toHashSet()
+        return theirs.count { f ->
+            val byId = f.tmdbId != null && "${f.type}:${f.tmdbId}" in myTmdb
+            val byTitle = "${f.type}:${VhsCatalog.normalizeText(f.title)}" in myTitles
+            byId || byTitle
         }
     }
 
@@ -483,6 +579,10 @@ class CinemAppViewModel(
     fun openSettings() {
         refreshCacheSize()
         _uiState.update { it.copy(activeOverlay = ActiveOverlay.Settings) }
+    }
+
+    fun openProfile() {
+        _uiState.update { it.copy(activeOverlay = ActiveOverlay.Profile) }
     }
 
     fun openYearStats() {
@@ -577,7 +677,7 @@ class CinemAppViewModel(
             v = 1,
         )
 
-        val updated = _uiState.value.allFilms + film
+        val updated = _uiState.value.ownFilms + film
 
         // Ensure newly added film is visible even if a different year/pending filter was active!
         val curState = _uiState.value
@@ -600,8 +700,9 @@ class CinemAppViewModel(
         _uiState.update { st ->
             recomputeShelf(
                 st.copy(
-                    allFilms = updated,
-                    tab = film.type,
+                    ownFilms = updated,
+                    allFilms = if (st.isVisiting) st.allFilms else updated,
+                    tab = if (st.isVisiting) st.tab else film.type,
                     yearFilter = nextYearFilter,
                     pendingOnly = nextPendingOnly,
                     activeOverlay = ActiveOverlay.None,
@@ -630,7 +731,7 @@ class CinemAppViewModel(
     }
 
     fun updateFilm(updatedFilm: Film, regenerateArt: Boolean = false) {
-        val current = _uiState.value.allFilms
+        val current = _uiState.value.ownFilms
         val old = current.firstOrNull { it.id == updatedFilm.id } ?: return
         val contentChanged = regenerateArt ||
             old.title != updatedFilm.title ||
@@ -663,8 +764,12 @@ class CinemAppViewModel(
         }
 
         val list = current.map { if (it.id == finalFilm.id) finalFilm else it }
-        _uiState.update {
-            recomputeShelf(it.copy(allFilms = list, syncStatus = "Guardando en Google…"))
+        _uiState.update { st ->
+            if (st.isVisiting) {
+                st.copy(ownFilms = list, syncStatus = "Guardando en Google…")
+            } else {
+                recomputeShelf(st.copy(ownFilms = list, allFilms = list, syncStatus = "Guardando en Google…"))
+            }
         }
         if (contentChanged) {
             _spineVersion.update { it + 1 }
@@ -691,15 +796,20 @@ class CinemAppViewModel(
             storage.invalidateFilmArt(filmId)
             refreshCacheSize()
         }
-        val list = _uiState.value.allFilms.filterNot { it.id == filmId }
-        _uiState.update {
-            recomputeShelf(
-                it.copy(
-                    allFilms = list,
-                    activeOverlay = ActiveOverlay.None,
-                    syncStatus = "Eliminando de Google…",
+        val list = _uiState.value.ownFilms.filterNot { it.id == filmId }
+        _uiState.update { st ->
+            if (st.isVisiting) {
+                st.copy(ownFilms = list, activeOverlay = ActiveOverlay.None, syncStatus = "Eliminando de Google…")
+            } else {
+                recomputeShelf(
+                    st.copy(
+                        ownFilms = list,
+                        allFilms = list,
+                        activeOverlay = ActiveOverlay.None,
+                        syncStatus = "Eliminando de Google…",
+                    )
                 )
-            )
+            }
         }
         viewModelScope.launch {
             val res = firestoreRepo.deleteFilm(currentUserId, filmId)
@@ -717,6 +827,7 @@ class CinemAppViewModel(
     }
 
     fun moveFilm(filmId: String, direction: Int) {
+        if (_uiState.value.isVisiting) return
         if (_uiState.value.sortOrder != SortOrder.MANUAL) {
             storage.sortOrder = SortOrder.MANUAL
             _uiState.update { recomputeShelf(it.copy(sortOrder = SortOrder.MANUAL)) }
@@ -743,14 +854,14 @@ class CinemAppViewModel(
                 newFPos = base + 1L
             }
         }
-        val list = _uiState.value.allFilms.map { item ->
+        val list = _uiState.value.ownFilms.map { item ->
             when (item.id) {
                 f.id -> item.copy(pos = newFPos)
                 o.id -> item.copy(pos = newOPos)
                 else -> item
             }
         }
-        _uiState.update { recomputeShelf(it.copy(allFilms = list, syncStatus = "Guardando orden…")) }
+        _uiState.update { recomputeShelf(it.copy(ownFilms = list, allFilms = list, syncStatus = "Guardando orden…")) }
         viewModelScope.launch {
             val res = firestoreRepo.swapPositions(
                 userId = currentUserId,
@@ -840,11 +951,218 @@ class CinemAppViewModel(
         _uiState.update { it.copy(authorName = storage.authorName) }
     }
 
+    /* ---------- Social: Profile, Friends, Requests & Visit Mode ---------- */
+
+    fun addFriendFilmToPending(source: Film) {
+        if (findOwnMatch(source) != null) {
+            _uiState.update { it.copy(toastMessage = "Ya la tienes en tu colección") }
+            return
+        }
+        val now = System.currentTimeMillis()
+        val id = "f" + now.toString(36) + (100..999).random().toString(36)
+        val copied = source.copy(
+            id = id,
+            rating = 0f,
+            review = "",
+            watched = null,
+            addedAt = now,
+            pos = now,
+            pending = true,
+            v = 1,
+        )
+        val updatedOwn = _uiState.value.ownFilms + copied
+        _uiState.update { st ->
+            st.copy(
+                ownFilms = updatedOwn,
+                commonTitlesCount = computeCommonCount(updatedOwn, st.allFilms),
+                toastMessage = "Añadida a tus Pendientes (RESERVADA)",
+            )
+        }
+        viewModelScope.launch {
+            val res = firestoreRepo.addFilm(currentUserId, copied)
+            if (res.isFailure) {
+                _uiState.update { it.copy(toastMessage = "No se pudo guardar en tu cuenta") }
+            }
+        }
+    }
+
+    fun saveOwnProfile(
+        handle: String,
+        displayName: String,
+        bio: String,
+        avatarColor: Int,
+        isPublic: Boolean,
+        onResult: (Result<UserProfile>) -> Unit,
+    ) {
+        val current = _uiState.value.ownProfile ?: UserProfile(
+            userId = currentUserId,
+            movieCount = _uiState.value.ownFilms.count { it.type == "movie" },
+            tvCount = _uiState.value.ownFilms.count { it.type == "tv" },
+        )
+        val candidate = current.copy(
+            handle = handle,
+            displayName = displayName,
+            bio = bio,
+            avatarColor = avatarColor,
+            isPublic = isPublic,
+        )
+        viewModelScope.launch {
+            val res = socialRepo.updateOwnProfile(candidate)
+            res.onSuccess { updated ->
+                _uiState.update { st ->
+                    val effectiveAuthor = storage.customAuthorOrNull ?: updated.displayName
+                    st.copy(ownProfile = updated, authorName = effectiveAuthor, toastMessage = "Perfil guardado")
+                }
+            }
+            onResult(res)
+        }
+    }
+
+    suspend fun searchUsers(query: String): Result<List<UserProfile>> =
+        socialRepo.searchProfiles(query, currentUserId)
+
+    suspend fun hasPendingRequestTo(targetId: String): Boolean =
+        socialRepo.hasPendingRequestTo(currentUserId, targetId)
+
+    fun followPublicUser(target: UserProfile, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = socialRepo.followPublicUser(currentUserId, target)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(toastMessage = "Ahora sigues a @${target.handle}") }
+            } else {
+                _uiState.update { it.copy(toastMessage = "No se pudo seguir al usuario") }
+            }
+            onDone(res.isSuccess)
+        }
+    }
+
+    fun unfollowUser(targetId: String, handle: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = socialRepo.unfollowUser(currentUserId, targetId)
+            if (res.isSuccess) {
+                _uiState.update { st ->
+                    val exitVisit = st.visitingProfile?.userId == targetId
+                    if (exitVisit) {
+                        recomputeShelf(
+                            st.copy(
+                                visitingProfile = null,
+                                allFilms = st.ownFilms,
+                                commonTitlesCount = 0,
+                                toastMessage = "Dejaste de seguir a @$handle",
+                            )
+                        )
+                    } else {
+                        st.copy(toastMessage = "Dejaste de seguir a @$handle")
+                    }
+                }
+            }
+            onDone(res.isSuccess)
+        }
+    }
+
+    fun sendFriendRequest(target: UserProfile, onDone: (Boolean) -> Unit = {}) {
+        val me = _uiState.value.ownProfile ?: return
+        viewModelScope.launch {
+            val res = socialRepo.sendFriendRequest(me, target.userId)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(toastMessage = "Solicitud enviada a @${target.handle}") }
+            } else {
+                _uiState.update { it.copy(toastMessage = "No se pudo enviar la solicitud") }
+            }
+            onDone(res.isSuccess)
+        }
+    }
+
+    fun cancelFriendRequest(targetId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val res = socialRepo.cancelFriendRequest(currentUserId, targetId)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(toastMessage = "Solicitud cancelada") }
+            }
+            onDone(res.isSuccess)
+        }
+    }
+
+    fun acceptFriendRequest(req: FriendRequest) {
+        val me = _uiState.value.ownProfile ?: return
+        viewModelScope.launch {
+            val res = socialRepo.acceptFriendRequest(me, req)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(toastMessage = "@${req.handle} ahora puede ver tu videoteca") }
+            } else {
+                _uiState.update { it.copy(toastMessage = "No se pudo aceptar la solicitud") }
+            }
+        }
+    }
+
+    fun rejectFriendRequest(req: FriendRequest) {
+        viewModelScope.launch {
+            val res = socialRepo.rejectFriendRequest(currentUserId, req.requesterId)
+            if (res.isSuccess) {
+                _uiState.update { it.copy(toastMessage = "Solicitud rechazada") }
+            }
+        }
+    }
+
+    fun visitFriend(targetUserId: String, fallbackName: String = "", fallbackHandle: String = "") {
+        _uiState.update { it.copy(isLoadingFriend = true) }
+        viewModelScope.launch {
+            val profile = socialRepo.getProfile(targetUserId) ?: UserProfile(
+                userId = targetUserId,
+                handle = fallbackHandle.ifBlank { "amigo" },
+                displayName = fallbackName.ifBlank { "Amigo" },
+            )
+            val filmsRes = socialRepo.loadFriendFilms(targetUserId)
+            if (filmsRes.isSuccess) {
+                val friendFilms = filmsRes.getOrThrow()
+                _uiState.update { st ->
+                    recomputeShelf(
+                        st.copy(
+                            visitingProfile = profile,
+                            allFilms = friendFilms,
+                            commonTitlesCount = computeCommonCount(st.ownFilms, friendFilms),
+                            activeOverlay = ActiveOverlay.None,
+                            isLoadingFriend = false,
+                            yearFilter = "all",
+                            genreFilter = null,
+                            pendingOnly = false,
+                            searchQuery = "",
+                        )
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isLoadingFriend = false,
+                        toastMessage = "Esta videoteca es privada o no está disponible",
+                    )
+                }
+            }
+        }
+    }
+
+    fun exitVisitMode() {
+        _uiState.update { st ->
+            recomputeShelf(
+                st.copy(
+                    visitingProfile = null,
+                    allFilms = st.ownFilms,
+                    commonTitlesCount = 0,
+                    activeOverlay = ActiveOverlay.None,
+                    yearFilter = storage.yearFilter,
+                    genreFilter = storage.genreFilter,
+                    pendingOnly = storage.pendingOnly,
+                    searchQuery = "",
+                )
+            )
+        }
+    }
+
     /* ---------- Export / Import JSON & Share / Save PNG ---------- */
 
     fun buildExportJson(): String {
         val arr = JSONArray()
-        _uiState.value.allFilms.forEach { arr.put(it.toJson(stripPosterIfPathExists = false)) }
+        _uiState.value.ownFilms.forEach { arr.put(it.toJson(stripPosterIfPathExists = false)) }
         return arr.toString()
     }
 
@@ -872,7 +1190,7 @@ class CinemAppViewModel(
                 onDone(null)
                 return@launch
             }
-            val existingIds = _uiState.value.allFilms.map { it.id }
+            val existingIds = _uiState.value.ownFilms.map { it.id }
             _uiState.update { it.copy(syncStatus = "Importando a Google…") }
             val res = firestoreRepo.replaceAllFilms(currentUserId, existingIds, imported)
             if (res.isSuccess) {
@@ -951,6 +1269,7 @@ class CinemAppViewModel(
                 val artEngine = VhsArtEngine(ctx, storage, tmdb)
                 val shareGen = ShareImageGenerator(ctx, tmdb)
                 val repo = FirestoreFilmRepository(ctx)
+                val socialRepo = SocialRepository(ctx)
                 CinemAppViewModel(
                     appContext = ctx,
                     storage = storage,
@@ -958,6 +1277,7 @@ class CinemAppViewModel(
                     artEngine = artEngine,
                     shareGen = shareGen,
                     firestoreRepo = repo,
+                    socialRepo = socialRepo,
                     currentUserId = userId,
                     userDisplayName = userDisplayName,
                     userEmail = userEmail,
