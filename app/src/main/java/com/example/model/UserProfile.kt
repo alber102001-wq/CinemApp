@@ -6,6 +6,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.IgnoreExtraProperties
 import java.text.Normalizer
+import java.util.Locale
 
 @Keep
 @IgnoreExtraProperties
@@ -27,9 +28,9 @@ data class UserProfile(
         return buildMap {
             put("userId", userId)
             put("handle", cleanHandle)
-            put("handleLower", cleanHandle.lowercase())
+            put("handleLower", cleanHandle.lowercase(Locale.ROOT))
             put("displayName", cleanName)
-            put("displayNameLower", cleanName.lowercase())
+            put("displayNameLower", cleanName.lowercase(Locale.ROOT))
             put("bio", bio.trim().take(160))
             put("avatarColor", avatarColor.coerceIn(0, AVATAR_COLORS.lastIndex))
             put("photoBase64", photoBase64?.takeIf { it.startsWith("data:image/", ignoreCase = true) && it.length <= 100_000 } ?: "")
@@ -46,9 +47,9 @@ data class UserProfile(
         val cleanName = displayName.trim().take(60).ifBlank { "Cinéfilo" }
         return buildMap {
             put("handle", cleanHandle)
-            put("handleLower", cleanHandle.lowercase())
+            put("handleLower", cleanHandle.lowercase(Locale.ROOT))
             put("displayName", cleanName)
-            put("displayNameLower", cleanName.lowercase())
+            put("displayNameLower", cleanName.lowercase(Locale.ROOT))
             put("bio", bio.trim().take(160))
             put("avatarColor", avatarColor.coerceIn(0, AVATAR_COLORS.lastIndex))
             put("photoBase64", photoBase64?.takeIf { it.startsWith("data:image/", ignoreCase = true) && it.length <= 100_000 } ?: "")

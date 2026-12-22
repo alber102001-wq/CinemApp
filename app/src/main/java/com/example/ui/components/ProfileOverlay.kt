@@ -82,13 +82,18 @@ import kotlin.math.min
 fun ProfileOverlay(
     state: CinemAppUiState,
     viewModel: CinemAppViewModel,
+    onSignOut: () -> Unit,
+    initialTab: Int = 0,
+    onRequestClose: () -> Unit = { viewModel.closeOverlay() },
 ) {
-    BackHandler { viewModel.closeOverlay() }
+    BackHandler { onRequestClose() }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val s = LocalStrings.current
     val own = state.ownProfile
+
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     var editOpen by remember { mutableStateOf(false) }
     var editName by remember(own?.displayName) { mutableStateOf(own?.displayName ?: state.authorName) }
@@ -189,7 +194,6 @@ fun ProfileOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -226,9 +230,62 @@ fun ProfileOverlay(
                 )
                 Spacer(Modifier.height(12.dp))
 
-                Text(s.profileTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
+                Text(
+                    text = if (activeTab == 0) s.profileTitle else s.settingsTitle,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CinemaText,
+                )
+                Spacer(Modifier.height(10.dp))
+
+                // Liquid Glass 2-tab switcher: Perfil y Amigos | Ajustes
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(0 to s.profileTitle, 1 to s.settingsTitle).forEach { (idx, label) ->
+                        val selected = activeTab == idx
+                        val tabInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .liquidPress(tabInteraction, pressedScale = 0.95f)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent
+                                )
+                                .then(
+                                    if (selected) Modifier.border(0.6.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                                    else Modifier
+                                )
+                                .clickable(
+                                    interactionSource = tabInteraction,
+                                    indication = null,
+                                ) { activeTab = idx }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else CinemaTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
 
+                if (activeTab == 1) {
+                    SettingsContent(state = state, viewModel = viewModel, onSignOut = onSignOut)
+                } else {
                 // Own Profile Card
                 GlassGroup {
                     Row(
@@ -622,11 +679,12 @@ fun ProfileOverlay(
                 }
 
                 Spacer(Modifier.height(24.dp))
+                } // end activeTab == 0
             }
         }
 
         GlassCircleButton(
-            onClick = { viewModel.closeOverlay() },
+            onClick = { onRequestClose() },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()

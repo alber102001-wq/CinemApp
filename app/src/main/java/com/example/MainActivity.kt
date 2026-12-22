@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,8 +41,8 @@ import com.example.ui.auth.GoogleAuthOutcome
 import com.example.ui.auth.authStateFlow
 import com.example.ui.components.AddFilmOverlay
 import com.example.ui.components.FilmDetailOverlay
+import com.example.ui.components.LiquidMorphOverlay
 import com.example.ui.components.ProfileOverlay
-import com.example.ui.components.SettingsOverlay
 import com.example.ui.components.SharePreviewOverlay
 import com.example.ui.components.ShelfScreen
 import com.example.ui.components.YearStatsSheet
@@ -144,41 +145,63 @@ class MainActivity : ComponentActivity() {
                                 is ActiveOverlay.FilmDetail -> {
                                     val film = state.allFilms.firstOrNull { it.id == ov.filmId }
                                     if (film != null) {
-                                        FilmDetailOverlay(
-                                            film = film,
-                                            isReadOnlyVisit = state.isVisiting,
-                                            ownMatch = if (state.isVisiting) viewModel.findOwnMatch(film) else null,
-                                            viewModel = viewModel,
-                                        )
+                                        LiquidMorphOverlay(
+                                            origin = TransformOrigin(0.5f, 0.5f),
+                                            onDismiss = { viewModel.closeOverlay() },
+                                        ) { requestClose ->
+                                            FilmDetailOverlay(
+                                                film = film,
+                                                isReadOnlyVisit = state.isVisiting,
+                                                ownMatch = if (state.isVisiting) viewModel.findOwnMatch(film) else null,
+                                                viewModel = viewModel,
+                                                onRequestClose = requestClose,
+                                            )
+                                        }
                                     }
                                 }
                                 ActiveOverlay.AddFilm -> {
-                                    AddFilmOverlay(initialTab = state.tab, viewModel = viewModel)
+                                    LiquidMorphOverlay(
+                                        origin = TransformOrigin(0.92f, 0.94f),
+                                        onDismiss = { viewModel.closeOverlay() },
+                                    ) { requestClose ->
+                                        AddFilmOverlay(
+                                            initialTab = state.tab,
+                                            viewModel = viewModel,
+                                            onRequestClose = requestClose,
+                                        )
+                                    }
                                 }
-                                ActiveOverlay.Settings -> {
-                                    SettingsOverlay(
-                                        state = state,
-                                        viewModel = viewModel,
-                                        onSignOut = {
-                                            viewModel.prepareForSignOut()
-                                            scope.launch {
-                                                GoogleAuthHelper.signOut(this@MainActivity)
-                                            }
-                                        },
-                                    )
-                                }
-                                ActiveOverlay.Profile -> {
-                                    ProfileOverlay(
-                                        state = state,
-                                        viewModel = viewModel,
-                                    )
+                                ActiveOverlay.Settings, ActiveOverlay.Profile -> {
+                                    LiquidMorphOverlay(
+                                        origin = TransformOrigin(0.08f, 0.94f),
+                                        onDismiss = { viewModel.closeOverlay() },
+                                    ) { requestClose ->
+                                        ProfileOverlay(
+                                            state = state,
+                                            viewModel = viewModel,
+                                            initialTab = if (ov == ActiveOverlay.Settings) 1 else 0,
+                                            onRequestClose = requestClose,
+                                            onSignOut = {
+                                                viewModel.prepareForSignOut()
+                                                scope.launch {
+                                                    GoogleAuthHelper.signOut(this@MainActivity)
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
                                 is ActiveOverlay.YearStats -> {
-                                    YearStatsSheet(
-                                        selectedYear = ov.selectedYear,
-                                        state = state,
-                                        viewModel = viewModel,
-                                    )
+                                    LiquidMorphOverlay(
+                                        origin = TransformOrigin(0.50f, 0.08f),
+                                        onDismiss = { viewModel.closeOverlay() },
+                                    ) { requestClose ->
+                                        YearStatsSheet(
+                                            selectedYear = ov.selectedYear,
+                                            state = state,
+                                            viewModel = viewModel,
+                                            onRequestClose = requestClose,
+                                        )
+                                    }
                                 }
                             }
 

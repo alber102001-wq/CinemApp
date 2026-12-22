@@ -74,6 +74,58 @@ fun SettingsOverlay(
     viewModel: CinemAppViewModel,
     onSignOut: () -> Unit,
 ) {
+    BackHandler { viewModel.closeOverlay() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {},
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(36.dp))
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(CinemaPanelBg)
+                    .border(0.6.dp, CinemaGlassBorder, RoundedCornerShape(28.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                SettingsContent(state = state, viewModel = viewModel, onSignOut = onSignOut)
+            }
+        }
+        GlassCircleButton(
+            onClick = { viewModel.closeOverlay() },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 10.dp, end = 14.dp),
+            size = 40.dp,
+        ) {
+            Text("✕", fontSize = 16.sp, color = CinemaText)
+        }
+    }
+}
+
+@Composable
+fun SettingsContent(
+    state: CinemAppUiState,
+    viewModel: CinemAppViewModel,
+    onSignOut: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val s = LocalStrings.current
@@ -82,12 +134,6 @@ fun SettingsOverlay(
     var manualOpen by remember { mutableStateOf(false) }
     var langMenuOpen by remember { mutableStateOf(false) }
     var pendingImportText by remember { mutableStateOf<String?>(null) }
-
-    fun closeSettings() {
-        viewModel.closeOverlay()
-    }
-
-    BackHandler { closeSettings() }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -148,48 +194,9 @@ fun SettingsOverlay(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {},
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(36.dp))
-
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(CinemaPanelBg)
-                    .border(0.6.dp, CinemaGlassBorder, RoundedCornerShape(28.dp))
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(38.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color.White.copy(alpha = 0.3f)),
-                )
-                Spacer(Modifier.height(12.dp))
-
-                Text(s.settingsTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
-                Spacer(Modifier.height(10.dp))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(s.settingsTitle, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = CinemaText)
+        Spacer(Modifier.height(10.dp))
 
                 GlassGroup {
                     Box {
@@ -372,19 +379,6 @@ fun SettingsOverlay(
                 }
 
                 Spacer(Modifier.height(24.dp))
-            }
-        }
-
-        GlassCircleButton(
-            onClick = { closeSettings() },
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 10.dp, end = 14.dp),
-            size = 40.dp,
-        ) {
-            Text("✕", fontSize = 16.sp, color = CinemaText)
-        }
     }
 
     if (pendingImportText != null) {

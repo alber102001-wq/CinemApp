@@ -63,8 +63,9 @@ fun YearStatsSheet(
     selectedYear: String,
     state: CinemAppUiState,
     viewModel: CinemAppViewModel,
+    onRequestClose: () -> Unit = { viewModel.closeOverlay() },
 ) {
-    BackHandler { viewModel.closeOverlay() }
+    BackHandler { onRequestClose() }
     val s = LocalStrings.current
 
     val tabFilms = remember(state.allFilms, state.tab) {
@@ -111,7 +112,6 @@ fun YearStatsSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -333,7 +333,7 @@ fun YearStatsSheet(
         }
 
         GlassCircleButton(
-            onClick = { viewModel.closeOverlay() },
+            onClick = { onRequestClose() },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()

@@ -72,9 +72,9 @@ service cloud.firestore {
                        incoming().userId == userId &&
                        incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
                        incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
-                       incoming().handleLower is string && incoming().handleLower == incoming().handle.lower() &&
+                       incoming().handleLower is string && incoming().handleLower.size() >= 3 && incoming().handleLower.size() <= 30 &&
                        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
-                       incoming().displayNameLower is string && incoming().displayNameLower == incoming().displayName.lower() &&
+                       incoming().displayNameLower is string && incoming().displayNameLower.size() >= 1 && incoming().displayNameLower.size() <= 60 &&
                        incoming().bio is string && incoming().bio.size() <= 160 &&
                        incoming().avatarColor is int && incoming().avatarColor >= 0 && incoming().avatarColor <= 20 &&
                        incoming().isPublic is bool &&
@@ -91,12 +91,12 @@ service cloud.firestore {
                        (!('photoBase64' in incoming()) || incoming().photoBase64 == null ||
                          (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000)) &&
                        incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
                        incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
                        incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
-                       incoming().handleLower is string && incoming().handleLower == incoming().handle.lower() &&
+                       incoming().handleLower is string && incoming().handleLower.size() >= 3 && incoming().handleLower.size() <= 30 &&
                        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
-                       incoming().displayNameLower is string && incoming().displayNameLower == incoming().displayName.lower() &&
+                       incoming().displayNameLower is string && incoming().displayNameLower.size() >= 1 && incoming().displayNameLower.size() <= 60 &&
                        incoming().bio is string && incoming().bio.size() <= 160 &&
                        incoming().avatarColor is int && incoming().avatarColor >= 0 && incoming().avatarColor <= 20 &&
                        incoming().isPublic is bool &&

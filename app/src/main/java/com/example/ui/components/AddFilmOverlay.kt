@@ -82,8 +82,9 @@ import java.util.Locale
 fun AddFilmOverlay(
     initialTab: String,
     viewModel: CinemAppViewModel,
+    onRequestClose: () -> Unit = { viewModel.closeOverlay() },
 ) {
-    BackHandler { viewModel.closeOverlay() }
+    BackHandler { onRequestClose() }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -211,7 +212,6 @@ fun AddFilmOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -544,7 +544,7 @@ fun AddFilmOverlay(
         }
 
         GlassCircleButton(
-            onClick = { viewModel.closeOverlay() },
+            onClick = { onRequestClose() },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()

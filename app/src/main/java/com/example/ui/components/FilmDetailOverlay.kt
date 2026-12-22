@@ -89,8 +89,9 @@ fun FilmDetailOverlay(
     viewModel: CinemAppViewModel,
     isReadOnlyVisit: Boolean = false,
     ownMatch: Film? = null,
+    onRequestClose: () -> Unit = { viewModel.closeOverlay() },
 ) {
-    BackHandler { viewModel.closeOverlay() }
+    BackHandler { onRequestClose() }
 
     var rating by remember(film.id) { mutableFloatStateOf(film.rating) }
     var pending by remember(film.id) { mutableStateOf(film.isPending) }
@@ -135,7 +136,6 @@ fun FilmDetailOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -624,7 +624,7 @@ fun FilmDetailOverlay(
 
         // Top-right Close Button (✕)
         GlassCircleButton(
-            onClick = { viewModel.closeOverlay() },
+            onClick = { onRequestClose() },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()

@@ -4,13 +4,14 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -18,6 +19,7 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +49,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -170,8 +176,8 @@ fun ShelfScreen(
 
         val statusBarTopPx = WindowInsets.statusBars.getTop(baseDensity).toFloat()
         val navBarBottomPx = WindowInsets.navigationBars.getBottom(baseDensity).toFloat()
-        val topSafePx = statusBarTopPx + with(baseDensity) { 54.dp.toPx() }
-        val bottomPadPx = navBarBottomPx + with(baseDensity) { 130.dp.toPx() }
+        val topSafePx = statusBarTopPx + with(baseDensity) { 48.dp.toPx() }
+        val bottomPadPx = navBarBottomPx + with(baseDensity) { 96.dp.toPx() }
 
         val rowCount = state.shelfRows.size.coerceAtLeast(4)
         // Total logical cabinet height: lamps(250) + sign(170) + rail(28) + rows(352*n) + base(26) + feet(24) + floor(80)
@@ -394,95 +400,14 @@ fun ShelfScreen(
             )
         }
 
-        // Top Floating Glass Header (#hd)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(top = 8.dp, start = 14.dp, end = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GlassSurface(
-                modifier = Modifier.padding(3.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    SegmentedTabButton(
-                        label = s.moviesTab,
-                        selected = state.tab == "movie",
-                        modifier = Modifier.testTag("tab_movies"),
-                        onClick = {
-                            menuOpen = false
-                            viewModel.setTab("movie")
-                        },
-                    )
-                    SegmentedTabButton(
-                        label = s.tvTab,
-                        selected = state.tab == "tv",
-                        modifier = Modifier.testTag("tab_tv"),
-                        onClick = {
-                            menuOpen = false
-                            viewModel.setTab("tv")
-                        },
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            GlassCircleButton(
-                onClick = {
-                    menuPage = MenuPage.MAIN
-                    menuOpen = !menuOpen
-                },
-                modifier = Modifier.testTag("sort_menu_button"),
-                containerColor = if (state.isFilterActive) CinemaAccent.copy(alpha = 0.55f) else CinemaGlass,
-            ) {
-                Text("⇅", fontSize = 18.sp, color = CinemaText, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            GlassCircleButton(
-                onClick = {
-                    menuOpen = false
-                    viewModel.openProfile()
-                },
-                modifier = Modifier.testTag("profile_button"),
-                containerColor = if (state.incomingRequests.isNotEmpty()) CinemaAccent.copy(alpha = 0.55f) else CinemaGlass,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val own = state.ownProfile
-                    if (own != null) {
-                        ProfileAvatarBadge(
-                            displayName = own.displayName,
-                            colorIndex = own.avatarColor,
-                            photoBase64 = own.photoBase64,
-                            size = 28.dp,
-                        )
-                    } else {
-                        Text("👤", fontSize = 16.sp, color = CinemaText)
-                    }
-                    if (state.incomingRequests.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFFF453A)),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Visit Mode Banner or Floating Counter Pill (#cnt)
+        // Visit Mode Banner or Top-Center Counter Pill (#cnt)
         if (state.isVisiting && state.visitingProfile != null) {
             val vp = state.visitingProfile
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 60.dp),
+                    .padding(top = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -519,16 +444,21 @@ fun ShelfScreen(
                         }
                     }
                 }
+                val visitStatsInteraction = remember { MutableInteractionSource() }
                 GlassSurface(
                     modifier = Modifier
+                        .liquidPress(visitStatsInteraction)
                         .testTag("stats_counter_pill")
-                        .clickable {
+                        .clickable(
+                            interactionSource = visitStatsInteraction,
+                            indication = null,
+                        ) {
                             menuOpen = false
                             viewModel.openYearStats()
                         },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -545,23 +475,27 @@ fun ShelfScreen(
                 }
             }
         } else {
-            // Floating Counter Pill (#cnt) - clickable to open Year Statistics!
+            val statsInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 60.dp),
+                    .padding(top = 10.dp),
             ) {
                 GlassSurface(
                     modifier = Modifier
+                        .liquidPress(statsInteraction)
                         .testTag("stats_counter_pill")
-                        .clickable {
+                        .clickable(
+                            interactionSource = statsInteraction,
+                            indication = null,
+                        ) {
                             menuOpen = false
                             viewModel.openYearStats()
                         },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -595,15 +529,30 @@ fun ShelfScreen(
             }
         }
 
-        // Filter & Sort Dropdown Menu with Submenus (#menu)
-        if (menuOpen) {
+        // Filter & Sort Popover Menu morphing up from bottom-left Filters button
+        val menuProgress by animateFloatAsState(
+            targetValue = if (menuOpen) 1f else 0f,
+            animationSpec = spring(
+                dampingRatio = 0.78f,
+                stiffness = 400f,
+            ),
+            label = "filterMenuMorph",
+        )
+        if (menuProgress > 0.01f) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 60.dp, end = 12.dp)
-                    .widthIn(min = 236.dp, max = 285.dp)
-                    .heightIn(max = 520.dp),
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, bottom = 74.dp)
+                    .widthIn(min = 248.dp, max = 300.dp)
+                    .heightIn(max = 460.dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.18f, 1f)
+                        val sc = 0.2f + 0.8f * menuProgress
+                        scaleX = sc
+                        scaleY = sc
+                        alpha = menuProgress.coerceIn(0f, 1f)
+                    },
             ) {
                 FilterDropdownMenu(
                     state = state,
@@ -615,26 +564,123 @@ fun ShelfScreen(
             }
         }
 
-        // Bottom-right FAB (+) - hidden in Visit Mode
-        if (!state.isVisiting) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 16.dp)
-                    .size(58.dp)
-                    .shadow(14.dp, CircleShape, ambientColor = CinemaAccent, spotColor = CinemaAccent)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF3D9BFF), CinemaAccent)))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                    .testTag("add_film_fab")
-                    .clickable {
+        // Bottom Floating Apple Liquid Glass Dock
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Far-left: Profile (includes Settings inside)
+            GlassCircleButton(
+                onClick = {
+                    menuOpen = false
+                    viewModel.openProfile()
+                },
+                size = 48.dp,
+                modifier = Modifier.testTag("profile_button"),
+                containerColor = if (state.incomingRequests.isNotEmpty()) CinemaAccent.copy(alpha = 0.55f) else CinemaGlass,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    val own = state.ownProfile
+                    if (own != null) {
+                        ProfileAvatarBadge(
+                            displayName = own.displayName,
+                            colorIndex = own.avatarColor,
+                            photoBase64 = own.photoBase64,
+                            size = 30.dp,
+                        )
+                    } else {
+                        Text("👤", fontSize = 17.sp, color = CinemaText)
+                    }
+                    if (state.incomingRequests.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF453A)),
+                        )
+                    }
+                }
+            }
+
+            // Left: Filters only
+            GlassCircleButton(
+                onClick = {
+                    menuPage = MenuPage.MAIN
+                    menuOpen = !menuOpen
+                },
+                size = 48.dp,
+                modifier = Modifier.testTag("sort_menu_button"),
+                containerColor = if (state.isFilterActive || menuOpen) CinemaAccent.copy(alpha = 0.55f) else CinemaGlass,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = s.filtersHeader,
+                    tint = CinemaText,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+
+            // Center: Películas | Series Liquid Glass capsule
+            GlassSurface(
+                modifier = Modifier.weight(1f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    SegmentedTabButton(
+                        label = s.moviesTab,
+                        selected = state.tab == "movie",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tab_movies"),
+                        onClick = {
+                            menuOpen = false
+                            viewModel.setTab("movie")
+                        },
+                    )
+                    SegmentedTabButton(
+                        label = s.tvTab,
+                        selected = state.tab == "tv",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("tab_tv"),
+                        onClick = {
+                            menuOpen = false
+                            viewModel.setTab("tv")
+                        },
+                    )
+                }
+            }
+
+            // Far-right: Add (+) Liquid Glass button (hidden in Visit Mode)
+            if (!state.isVisiting) {
+                GlassCircleButton(
+                    onClick = {
                         menuOpen = false
                         viewModel.openAddFilm()
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("+", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Light)
+                    size = 48.dp,
+                    modifier = Modifier.testTag("add_film_fab"),
+                    containerColor = CinemaAccent.copy(alpha = 0.88f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = s.addButton,
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.width(48.dp))
             }
         }
     }
@@ -647,19 +693,41 @@ private fun SegmentedTabButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
+            .liquidPress(interactionSource, pressedScale = 0.94f)
             .clip(CircleShape)
-            .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .background(
+                if (selected) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.30f),
+                            Color.White.copy(alpha = 0.16f),
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                }
+            )
+            .then(
+                if (selected) Modifier.border(0.6.dp, Color.White.copy(alpha = 0.36f), CircleShape)
+                else Modifier
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            color = CinemaText,
+            color = if (selected) Color.White else CinemaTextSecondary,
+            maxLines = 1,
         )
     }
 }
@@ -1449,24 +1517,6 @@ private fun FilterDropdownMenu(
                             },
                         )
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp)
-                            .height(0.5.dp)
-                            .background(CinemaSeparator),
-                    )
-                    MenuItemRow(
-                        title = s.settingsAndCloud,
-                        trailing = "›",
-                        trailingColor = CinemaTextSecondary,
-                        modifier = Modifier.testTag("menu_settings"),
-                        onClick = {
-                            onDismiss()
-                            viewModel.openSettings()
-                        },
-                    )
                 }
 
                 MenuPage.YEARS -> {
