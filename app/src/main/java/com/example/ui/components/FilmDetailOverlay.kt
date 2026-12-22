@@ -68,6 +68,7 @@ import com.example.BuildConfig
 import com.example.model.Film
 import com.example.model.VhsCatalog
 import com.example.ui.CinemAppViewModel
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaGlassBorder
 import com.example.ui.theme.CinemaPanelBg
@@ -100,6 +101,7 @@ fun FilmDetailOverlay(
     var confirmDelete by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
+    val s = LocalStrings.current
     val spineVersion by viewModel.spineVersion.collectAsState()
     val artKey = remember(film, spineVersion) {
         "${viewModel.storage.spineKey(film)}:$spineVersion"
@@ -318,9 +320,9 @@ fun FilmDetailOverlay(
 
                     GlassGroup {
                         GlassListRow {
-                            Text("Valoración", fontSize = 16.sp, color = CinemaText)
+                            Text(s.ratingLabel, fontSize = 16.sp, color = CinemaText)
                             Text(
-                                text = if (film.isPending) "Pendiente (RESERVADA)" else String.format(Locale.US, "★ %.1f / 5", film.rating),
+                                text = if (film.isPending) s.pendingLabel else String.format(Locale.US, "★ %.1f / 5", film.rating),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (film.isPending) CinemaTextSecondary else com.example.ui.theme.CinemaGold,
@@ -329,7 +331,7 @@ fun FilmDetailOverlay(
                         if (film.review.isNotBlank()) {
                             GlassDivider()
                             Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text("Reseña", fontSize = 12.sp, color = CinemaTextSecondary)
+                                Text(s.reviewSectionTitle, fontSize = 12.sp, color = CinemaTextSecondary)
                                 Spacer(Modifier.height(4.dp))
                                 Text(film.review, fontSize = 15.sp, color = CinemaText, lineHeight = 21.sp)
                             }
@@ -340,7 +342,7 @@ fun FilmDetailOverlay(
 
                     if (ownMatch == null) {
                         CinemaPillButton(
-                            text = "Añadir a mis Pendientes",
+                            text = s.addToPendingButton,
                             primary = true,
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { viewModel.addFriendFilmToPending(film) },
@@ -437,7 +439,7 @@ fun FilmDetailOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CinemaPillButton(
-                        text = "Guardar",
+                        text = s.saveButton,
                         primary = true,
                         modifier = Modifier.testTag("save_film_button"),
                         onClick = {
@@ -456,7 +458,7 @@ fun FilmDetailOverlay(
                     CinemaPillButton(text = "›", onClick = { viewModel.moveFilm(film.id, 1) })
                     Spacer(Modifier.weight(1f))
                     CinemaPillButton(
-                        text = "Borrar",
+                        text = s.deleteButton,
                         danger = true,
                         onClick = { confirmDelete = true },
                     )
@@ -465,7 +467,7 @@ fun FilmDetailOverlay(
                 Spacer(Modifier.height(10.dp))
 
                 CinemaPillButton(
-                    text = "Crear imagen para compartir",
+                    text = s.shareImageButton,
                     modifier = Modifier.fillMaxWidth().testTag("share_review_button"),
                     onClick = {
                         viewModel.openReviewShare(

@@ -54,6 +54,10 @@ class FilmStorage(context: Context) {
         get() = prefs.getBoolean("vc-five-star", true)
         set(value) = prefs.edit().putBoolean("vc-five-star", value).apply()
 
+    var appLanguageCode: String
+        get() = prefs.getString("vc-lang", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("vc-lang", value).apply()
+
     val tmdbProxyUrl: String
         get() = BuildConfig.TMDB_PROXY_URL.trim().trimEnd('/')
             .takeIf { it.startsWith("https://", ignoreCase = true) } ?: ""

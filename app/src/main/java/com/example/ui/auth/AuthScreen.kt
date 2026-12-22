@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.ChonburiFont
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaBlack
@@ -66,6 +67,7 @@ fun AuthScreen(
     errorMessage: String?,
     onGoogleSignInClick: () -> Unit,
 ) {
+    val s = LocalStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -115,7 +117,7 @@ fun AuthScreen(
             Spacer(Modifier.height(6.dp))
 
             Text(
-                text = "Tu videoteca VHS en la nube",
+                text = s.authTagline,
                 fontSize = 15.sp,
                 color = CinemaTextSecondary,
                 textAlign = TextAlign.Center,
@@ -135,17 +137,17 @@ fun AuthScreen(
                 AuthFeatureRow(
                     icon = Icons.Filled.CloudDone,
                     tint = CinemaAccent,
-                    text = "Sincroniza tu colección automáticamente con tu cuenta de Google.",
+                    text = s.authFeatCloud,
                 )
                 AuthFeatureRow(
                     icon = Icons.Filled.LocalMovies,
                     tint = CinemaNeonRed,
-                    text = "Busca películas y series con TMDB integrada, sin introducir claves.",
+                    text = s.authFeatTmdb,
                 )
                 AuthFeatureRow(
                     icon = Icons.Filled.Star,
                     tint = CinemaGold,
-                    text = "Genera estadísticas de visionado, pendientes y lomos VHS propios.",
+                    text = s.authFeatStats,
                 )
             }
 
@@ -196,7 +198,7 @@ fun AuthScreen(
                             color = Color(0xFF141418),
                         )
                         Text(
-                            text = "Conectando…",
+                            text = s.authConnecting,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF141418),
@@ -222,7 +224,7 @@ fun AuthScreen(
                             )
                         }
                         Text(
-                            text = "Entrar con Google",
+                            text = s.authSignInGoogle,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF141418),
@@ -234,7 +236,7 @@ fun AuthScreen(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "Tus cintas se guardan de forma privada asociadas a tu cuenta.",
+                text = s.authPrivacyNote,
                 fontSize = 12.sp,
                 color = CinemaTextSecondary.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center,

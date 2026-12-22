@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,8 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.ui.CinemAppUiState
 import com.example.ui.CinemAppViewModel
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaAmber
 import com.example.ui.theme.CinemaGlassBorder
@@ -71,9 +76,11 @@ fun SettingsOverlay(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalStrings.current
 
     var author by remember(state.authorName) { mutableStateOf(state.authorName) }
     var manualOpen by remember { mutableStateOf(false) }
+    var langMenuOpen by remember { mutableStateOf(false) }
     var pendingImportText by remember { mutableStateOf<String?>(null) }
 
     fun closeSettings() {
@@ -181,14 +188,48 @@ fun SettingsOverlay(
                 )
                 Spacer(Modifier.height(12.dp))
 
-                Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
+                Text(s.settingsTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
                 Spacer(Modifier.height(10.dp))
 
                 GlassGroup {
+                    Box {
+                        val currentLangLabel = if (state.appLanguage == AppLanguage.AUTO) {
+                            s.languageAutoLabel
+                        } else {
+                            state.appLanguage.nativeName
+                        }
+                        GlassListRow(onClick = { langMenuOpen = true }) {
+                            Text(s.languageLabel, fontSize = 16.sp, color = CinemaText)
+                            Text(currentLangLabel, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = CinemaAccent)
+                        }
+                        DropdownMenu(
+                            expanded = langMenuOpen,
+                            onDismissRequest = { langMenuOpen = false },
+                            modifier = Modifier.background(Color(0xFF28282E)),
+                        ) {
+                            AppLanguage.entries.forEach { lang ->
+                                val label = if (lang == AppLanguage.AUTO) s.languageAutoLabel else lang.nativeName
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (state.appLanguage == lang) "$label ✓" else label,
+                                            color = if (state.appLanguage == lang) CinemaAccent else CinemaText,
+                                            fontSize = 14.sp,
+                                        )
+                                    },
+                                    onClick = {
+                                        langMenuOpen = false
+                                        viewModel.setAppLanguage(lang)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    GlassDivider()
                     GlassListRow {
-                        Text("API de TMDB", fontSize = 16.sp, color = CinemaText)
+                        Text(s.tmdbApiLabel, fontSize = 16.sp, color = CinemaText)
                         Text(
-                            text = if (state.isTmdbConfigured) "Integrada ✓" else "Configurar TMDB_API_KEY",
+                            text = if (state.isTmdbConfigured) s.integratedCheck else "TMDB_API_KEY",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (state.isTmdbConfigured) CinemaGreen else CinemaAmber,
@@ -196,10 +237,10 @@ fun SettingsOverlay(
                     }
                     GlassDivider()
                     GlassListRow {
-                        Text("Tu nombre (imágenes)", fontSize = 16.sp, color = CinemaText)
+                        Text(s.yourNameImages, fontSize = 16.sp, color = CinemaText)
                         Box(modifier = Modifier.fillMaxWidth(0.54f), contentAlignment = Alignment.CenterEnd) {
                             if (author.isEmpty()) {
-                                Text("Nombre", color = CinemaTextSecondary.copy(alpha = 0.35f), fontSize = 15.sp)
+                                Text(s.namePlaceholder, color = CinemaTextSecondary.copy(alpha = 0.35f), fontSize = 15.sp)
                             }
                             BasicTextField(
                                 value = author,
@@ -217,9 +258,9 @@ fun SettingsOverlay(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("Cuenta de Google", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CinemaTextSecondary)
+                Text(s.googleAccountHeader, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CinemaTextSecondary)
                 Text(
-                    text = "Tu videoteca se guarda automáticamente en la nube asociada a tu cuenta de Google.",
+                    text = s.googleAccountDesc,
                     fontSize = 13.sp,
                     color = CinemaTextSecondary,
                     lineHeight = 18.sp,
@@ -230,7 +271,7 @@ fun SettingsOverlay(
                     GlassListRow {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.userDisplayName.ifBlank { "Sesión iniciada" },
+                                text = state.userDisplayName.ifBlank { s.signedInFallback },
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = CinemaText,
@@ -251,7 +292,7 @@ fun SettingsOverlay(
                         }
                         if (state.syncError != null) {
                             CinemaPillButton(
-                                text = "Reintentar",
+                                text = s.retryButton,
                                 primary = true,
                                 onClick = { viewModel.retrySync() },
                             )
@@ -265,7 +306,7 @@ fun SettingsOverlay(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         CinemaPillButton(
-                            text = "Cerrar sesión",
+                            text = s.signOutButton,
                             danger = true,
                             modifier = Modifier.testTag("sign_out_button"),
                             onClick = onSignOut,
@@ -278,7 +319,7 @@ fun SettingsOverlay(
                 // Manual backup expandable
                 GlassGroup {
                     GlassListRow(onClick = { manualOpen = !manualOpen }) {
-                        Text("Copia manual (archivo)", fontSize = 16.sp, color = CinemaText)
+                        Text(s.manualBackup, fontSize = 16.sp, color = CinemaText)
                         Text(if (manualOpen) "⌄" else "›", fontSize = 18.sp, color = CinemaTextSecondary)
                     }
                     AnimatedVisibility(visible = manualOpen) {
@@ -289,12 +330,12 @@ fun SettingsOverlay(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             CinemaPillButton(
-                                text = "Exportar",
+                                text = s.exportButton,
                                 modifier = Modifier.weight(1f),
                                 onClick = { exportLauncher.launch("cinemapp-copia.json") },
                             )
                             CinemaPillButton(
-                                text = "Importar",
+                                text = s.importButton,
                                 modifier = Modifier.weight(1f),
                                 onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
                             )
@@ -304,17 +345,28 @@ fun SettingsOverlay(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Cache management status & manual clear (Feature #1)
+                // Cache management & Updates
                 val cacheMb = String.format(Locale.US, "%.2f MB", state.cacheBytes / (1024f * 1024f))
                 GlassGroup {
                     GlassListRow {
                         Column(Modifier.weight(1f)) {
-                            Text("Caché local de lomos", fontSize = 16.sp, color = CinemaText)
-                            Text("Ocupando $cacheMb · Limpieza automática activa", fontSize = 12.sp, color = CinemaTextSecondary)
+                            Text(s.localCacheTitle, fontSize = 16.sp, color = CinemaText)
+                            Text(cacheMb, fontSize = 12.sp, color = CinemaTextSecondary)
                         }
                         CinemaPillButton(
-                            text = "Limpiar",
+                            text = s.clearButton,
                             onClick = { viewModel.clearAllCacheManually() },
+                        )
+                    }
+                    GlassDivider()
+                    GlassListRow {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.checkUpdatesLabel, fontSize = 16.sp, color = CinemaText)
+                            Text("v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = CinemaTextSecondary)
+                        }
+                        CinemaPillButton(
+                            text = s.checkNowButton,
+                            onClick = { viewModel.checkForUpdates(manual = true) },
                         )
                     }
                 }

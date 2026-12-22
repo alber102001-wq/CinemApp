@@ -16,6 +16,7 @@ data class UserProfile(
     val displayName: String = "",
     val bio: String = "",
     val avatarColor: Int = 0,
+    val photoBase64: String? = null,
     val isPublic: Boolean = true,
     val movieCount: Int = 0,
     val tvCount: Int = 0,
@@ -23,37 +24,39 @@ data class UserProfile(
     fun toCreateMap(): Map<String, Any> {
         val cleanHandle = sanitizeHandle(handle).ifBlank { "user_${userId.take(6)}" }
         val cleanName = displayName.trim().take(60).ifBlank { "Cinéfilo" }
-        return mapOf(
-            "userId" to userId,
-            "handle" to cleanHandle,
-            "handleLower" to cleanHandle.lowercase(),
-            "displayName" to cleanName,
-            "displayNameLower" to cleanName.lowercase(),
-            "bio" to bio.trim().take(160),
-            "avatarColor" to avatarColor.coerceIn(0, AVATAR_COLORS.lastIndex),
-            "isPublic" to isPublic,
-            "movieCount" to movieCount.coerceAtLeast(0),
-            "tvCount" to tvCount.coerceAtLeast(0),
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(),
-        )
+        return buildMap {
+            put("userId", userId)
+            put("handle", cleanHandle)
+            put("handleLower", cleanHandle.lowercase())
+            put("displayName", cleanName)
+            put("displayNameLower", cleanName.lowercase())
+            put("bio", bio.trim().take(160))
+            put("avatarColor", avatarColor.coerceIn(0, AVATAR_COLORS.lastIndex))
+            put("photoBase64", photoBase64?.takeIf { it.startsWith("data:image/", ignoreCase = true) && it.length <= 100_000 } ?: "")
+            put("isPublic", isPublic)
+            put("movieCount", movieCount.coerceAtLeast(0))
+            put("tvCount", tvCount.coerceAtLeast(0))
+            put("createdAt", FieldValue.serverTimestamp())
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
     }
 
     fun toUpdateMap(): Map<String, Any> {
         val cleanHandle = sanitizeHandle(handle).ifBlank { "user_${userId.take(6)}" }
         val cleanName = displayName.trim().take(60).ifBlank { "Cinéfilo" }
-        return mapOf(
-            "handle" to cleanHandle,
-            "handleLower" to cleanHandle.lowercase(),
-            "displayName" to cleanName,
-            "displayNameLower" to cleanName.lowercase(),
-            "bio" to bio.trim().take(160),
-            "avatarColor" to avatarColor.coerceIn(0, AVATAR_COLORS.lastIndex),
-            "isPublic" to isPublic,
-            "movieCount" to movieCount.coerceAtLeast(0),
-            "tvCount" to tvCount.coerceAtLeast(0),
-            "updatedAt" to FieldValue.serverTimestamp(),
-        )
+        return buildMap {
+            put("handle", cleanHandle)
+            put("handleLower", cleanHandle.lowercase())
+            put("displayName", cleanName)
+            put("displayNameLower", cleanName.lowercase())
+            put("bio", bio.trim().take(160))
+            put("avatarColor", avatarColor.coerceIn(0, AVATAR_COLORS.lastIndex))
+            put("photoBase64", photoBase64?.takeIf { it.startsWith("data:image/", ignoreCase = true) && it.length <= 100_000 } ?: "")
+            put("isPublic", isPublic)
+            put("movieCount", movieCount.coerceAtLeast(0))
+            put("tvCount", tvCount.coerceAtLeast(0))
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
     }
 
     companion object {
@@ -103,6 +106,7 @@ data class UserProfile(
                 displayName = name.ifBlank { handle.ifBlank { "Cinéfilo" } },
                 bio = doc.getString("bio").orEmpty(),
                 avatarColor = (doc.get("avatarColor") as? Number)?.toInt()?.coerceIn(0, AVATAR_COLORS.lastIndex) ?: 0,
+                photoBase64 = doc.getString("photoBase64")?.takeIf { it.startsWith("data:image/", ignoreCase = true) },
                 isPublic = doc.getBoolean("isPublic") ?: true,
                 movieCount = (doc.get("movieCount") as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,
                 tvCount = (doc.get("tvCount") as? Number)?.toInt()?.coerceAtLeast(0) ?: 0,

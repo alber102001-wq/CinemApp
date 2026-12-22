@@ -19,6 +19,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.art.ShareImageGenerator
 import com.example.art.VhsArtEngine
 import com.example.art.WoodTextures
+import com.example.data.AppUpdateInfo
+import com.example.data.AppUpdater
 import com.example.data.FilmStorage
 import com.example.data.FirestoreFilmRepository
 import com.example.data.SocialRepository
@@ -30,6 +32,9 @@ import com.example.model.SortOrder
 import com.example.model.TmdbDetailsResult
 import com.example.model.UserProfile
 import com.example.model.VhsCatalog
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.stringsFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,6 +105,9 @@ data class CinemAppUiState(
     val visitingProfile: UserProfile? = null,
     val isLoadingFriend: Boolean = false,
     val commonTitlesCount: Int = 0,
+    val appLanguage: AppLanguage = AppLanguage.AUTO,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDownloadProgress: Float? = null,
 ) {
     val isVisiting: Boolean get() = visitingProfile != null
 }
@@ -141,6 +149,7 @@ class CinemAppViewModel(
             userDisplayName = userDisplayName.orEmpty(),
             isTmdbConfigured = storage.tmdbKey.isNotBlank(),
             authorName = initialAuthor,
+            appLanguage = AppLanguage.fromCode(storage.appLanguageCode),
         )
     )
     val uiState: StateFlow<CinemAppUiState> = _uiState.asStateFlow()
@@ -167,6 +176,32 @@ class CinemAppViewModel(
         refreshCacheSize()
         startCloudObservation()
         startSocialObservation()
+        checkForUpdates(manual = false)
+    }
+
+    fun checkForUpdates(manual: Boolean = false) {
+        viewModelScope.launch {
+            val info = AppUpdater.checkForUpdate()
+            if (info != null) {
+                _uiState.update { it.copy(availableUpdate = info, updateDownloadProgress = null) }
+            } else if (manual) {
+                val s = stringsFor(_uiState.value.appLanguage)
+                _uiState.update { it.copy(toastMessage = s.upToDateToast) }
+            }
+        }
+    }
+
+    fun dismissUpdatePrompt() {
+        _uiState.update { it.copy(availableUpdate = null, updateDownloadProgress = null) }
+    }
+
+    fun setUpdateDownloadProgress(progress: Float?) {
+        _uiState.update { it.copy(updateDownloadProgress = progress) }
+    }
+
+    fun setAppLanguage(lang: AppLanguage) {
+        storage.appLanguageCode = lang.code
+        _uiState.update { recomputeShelf(it.copy(appLanguage = lang)) }
     }
 
     private fun startSocialObservation() {
@@ -370,19 +405,20 @@ class CinemAppViewModel(
         }
 
         val sortedList = filtered.sortedWith(comparator)
-        val rows = buildShelfRows(sortedList, st.tab, st.sortOrder, yf, st.pendingOnly, gf)
+        val rows = buildShelfRows(sortedList, st.tab, st.sortOrder, yf, st.pendingOnly, gf, st.appLanguage)
 
+        val s = stringsFor(st.appLanguage)
         val count = sortedList.size
         val noun = if (st.tab == "movie") {
-            if (count == 1) "película" else "películas"
+            if (count == 1) s.movieSingular else s.moviePlural
         } else {
-            if (count == 1) "serie" else "series"
+            if (count == 1) s.tvSingular else s.tvPlural
         }
 
         val prefixParts = buildList {
-            if (st.pendingOnly) add("Pendientes")
+            if (st.pendingOnly) add(s.pendingLabel)
             when (yf) {
-                "none" -> add("Sin fecha")
+                "none" -> add(s.noDate)
                 "all" -> Unit
                 else -> add(yf)
             }
@@ -414,13 +450,15 @@ class CinemAppViewModel(
         yf: String,
         pendingOnly: Boolean,
         gf: Int?,
+        appLanguage: AppLanguage,
     ): List<ShelfRow> {
         val rows = mutableListOf<ShelfRow>()
+        val s = stringsFor(appLanguage)
         val baseTitle = when {
-            pendingOnly -> "PENDIENTES"
+            pendingOnly -> s.pendingUpper
             gf != null -> VhsCatalog.genreName(gf).uppercase()
-            tab == "movie" -> "PELÍCULAS"
-            else -> "SERIES"
+            tab == "movie" -> s.moviesUpper
+            else -> s.seriesUpper
         }
         val yearSuffix = if (yf != "all" && yf != "none") " $yf" else ""
 
@@ -583,6 +621,17 @@ class CinemAppViewModel(
 
     fun openProfile() {
         _uiState.update { it.copy(activeOverlay = ActiveOverlay.Profile) }
+        if (_uiState.value.ownProfile == null) {
+            viewModelScope.launch {
+                val cur = _uiState.value.ownFilms
+                socialRepo.ensureOwnProfile(
+                    userId = currentUserId,
+                    defaultDisplayName = userDisplayName,
+                    movieCount = cur.count { it.type == "movie" },
+                    tvCount = cur.count { it.type == "tv" },
+                )
+            }
+        }
     }
 
     fun openYearStats() {
@@ -991,6 +1040,7 @@ class CinemAppViewModel(
         displayName: String,
         bio: String,
         avatarColor: Int,
+        photoBase64: String?,
         isPublic: Boolean,
         onResult: (Result<UserProfile>) -> Unit,
     ) {
@@ -1004,6 +1054,7 @@ class CinemAppViewModel(
             displayName = displayName,
             bio = bio,
             avatarColor = avatarColor,
+            photoBase64 = photoBase64,
             isPublic = isPublic,
         )
         viewModelScope.launch {

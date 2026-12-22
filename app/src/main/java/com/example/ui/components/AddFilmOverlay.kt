@@ -62,6 +62,7 @@ import com.example.data.TmdbClient
 import com.example.model.TmdbDetailsResult
 import com.example.model.TmdbSearchResult
 import com.example.ui.CinemAppViewModel
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaAmber
 import com.example.ui.theme.CinemaGlassBorder
@@ -86,6 +87,7 @@ fun AddFilmOverlay(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalStrings.current
 
     var type by remember { mutableStateOf(initialTab) }
     var title by remember { mutableStateOf("") }
@@ -246,7 +248,7 @@ fun AddFilmOverlay(
                 )
                 Spacer(Modifier.height(12.dp))
 
-                Text("Nueva cinta", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
+                Text(s.newTapeTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
                 Spacer(Modifier.height(10.dp))
 
                 // Película / Serie selector (.seg2)
@@ -257,7 +259,7 @@ fun AddFilmOverlay(
                         .background(Color.White.copy(alpha = 0.08f))
                         .padding(3.dp),
                 ) {
-                    listOf("movie" to "Película", "tv" to "Serie").forEach { (k, label) ->
+                    listOf("movie" to s.movieOption, "tv" to s.tvOption).forEach { (k, label) ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -283,7 +285,7 @@ fun AddFilmOverlay(
                     ) {
                         if (title.isEmpty()) {
                             Text(
-                                "Escribe el título para buscar",
+                                s.titleSearchPlaceholder,
                                 color = CinemaTextSecondary.copy(alpha = 0.4f),
                                 fontSize = 16.sp,
                             )
@@ -514,7 +516,7 @@ fun AddFilmOverlay(
                 Spacer(Modifier.height(14.dp))
 
                 CinemaPillButton(
-                    text = "Añadir",
+                    text = s.addButton,
                     primary = true,
                     modifier = Modifier
                         .fillMaxWidth()

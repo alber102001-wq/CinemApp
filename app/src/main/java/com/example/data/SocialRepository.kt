@@ -95,7 +95,13 @@ class SocialRepository(
                 displayName = cleanName,
                 bio = profile.bio.trim().take(160),
             )
-            profileDoc(profile.userId).update(updated.toUpdateMap()).awaitTask()
+            val docRef = profileDoc(profile.userId)
+            val existingSnap = docRef.get().awaitTask()
+            if (existingSnap.exists()) {
+                docRef.update(updated.toUpdateMap()).awaitTask()
+            } else {
+                docRef.set(updated.toCreateMap()).awaitTask()
+            }
             Result.success(updated)
         } catch (e: CancellationException) {
             throw e

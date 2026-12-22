@@ -65,8 +65,10 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'userId', 'handle', 'handleLower', 'displayName', 'displayNameLower',
-                         'bio', 'avatarColor', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
+                         'bio', 'avatarColor', 'photoBase64', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
                        ]) &&
+                       (!('photoBase64' in incoming()) || incoming().photoBase64 == null ||
+                         (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000)) &&
                        incoming().userId == userId &&
                        incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
                        incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
@@ -84,8 +86,10 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
                        incoming().keys().hasOnly([
                          'userId', 'handle', 'handleLower', 'displayName', 'displayNameLower',
-                         'bio', 'avatarColor', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
+                         'bio', 'avatarColor', 'photoBase64', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
                        ]) &&
+                       (!('photoBase64' in incoming()) || incoming().photoBase64 == null ||
+                         (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000)) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&

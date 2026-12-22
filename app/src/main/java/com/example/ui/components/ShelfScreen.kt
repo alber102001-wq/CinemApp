@@ -103,6 +103,7 @@ import com.example.model.VhsCatalog
 import com.example.ui.CinemAppUiState
 import com.example.ui.CinemAppViewModel
 import com.example.ui.ShelfRow
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.ChonburiFont
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaBlack
@@ -143,6 +144,7 @@ fun ShelfScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var menuPage by remember { mutableStateOf(MenuPage.MAIN) }
     val scope = rememberCoroutineScope()
+    val s = LocalStrings.current
 
         BackHandler(enabled = menuOpen || state.isVisiting) {
             if (menuOpen) {
@@ -312,8 +314,8 @@ fun ShelfScreen(
                                 spineVersion = spineVersion,
                                 viewModel = viewModel,
                                 isEmptyMessage = when {
-                                    state.visibleCount == 0 && state.isFilterActive -> "No hay títulos que coincidan con este filtro."
-                                    state.visibleCount == 0 -> "Estantería vacía. Pulsa + para añadir tu primera cinta."
+                                    state.visibleCount == 0 && state.isFilterActive -> s.emptyFiltered
+                                    state.visibleCount == 0 -> s.emptyShelf
                                     else -> null
                                 },
                                 onTapeTap = { film ->
@@ -409,7 +411,7 @@ fun ShelfScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     SegmentedTabButton(
-                        label = "Películas",
+                        label = s.moviesTab,
                         selected = state.tab == "movie",
                         modifier = Modifier.testTag("tab_movies"),
                         onClick = {
@@ -418,7 +420,7 @@ fun ShelfScreen(
                         },
                     )
                     SegmentedTabButton(
-                        label = "Series",
+                        label = s.tvTab,
                         selected = state.tab == "tv",
                         modifier = Modifier.testTag("tab_tv"),
                         onClick = {
@@ -454,6 +456,7 @@ fun ShelfScreen(
                         ProfileAvatarBadge(
                             displayName = own.displayName,
                             colorIndex = own.avatarColor,
+                            photoBase64 = own.photoBase64,
                             size = 28.dp,
                         )
                     } else {
@@ -491,9 +494,9 @@ fun ShelfScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ProfileAvatarBadge(vp.displayName, vp.avatarColor, size = 20.dp)
+                        ProfileAvatarBadge(vp.displayName, vp.avatarColor, vp.photoBase64, size = 20.dp)
                         Text(
-                            text = "@${vp.handle}" + if (state.commonTitlesCount > 0) " · ${state.commonTitlesCount} en común" else "",
+                            text = "@${vp.handle}" + if (state.commonTitlesCount > 0) " · ${state.commonTitlesCount} ${s.inCommonSuffix}" else "",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CinemaText,
@@ -508,7 +511,7 @@ fun ShelfScreen(
                                 .padding(horizontal = 10.dp, vertical = 3.dp),
                         ) {
                             Text(
-                                text = "Volver a la mía",
+                                text = s.backToMine,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CinemaText,
@@ -1299,6 +1302,7 @@ private fun FilterDropdownMenu(
         map.entries.sortedBy { VhsCatalog.genreName(it.key) }
     }
     val pendingCount = remember(tabFilms) { tabFilms.count { it.isPending } }
+    val s = LocalStrings.current
 
     GlassSurface(
         shape = RoundedCornerShape(20.dp),
@@ -1327,7 +1331,7 @@ private fun FilterDropdownMenu(
                         Box(modifier = Modifier.weight(1f)) {
                             if (state.searchQuery.isEmpty()) {
                                 Text(
-                                    "Buscar en tu colección…",
+                                    s.searchCollectionHint,
                                     color = CinemaTextSecondary,
                                     fontSize = 14.sp,
                                 )
@@ -1356,10 +1360,19 @@ private fun FilterDropdownMenu(
                         }
                     }
 
-                    MenuHeader("Ordenar por")
+                    MenuHeader(s.sortByHeader)
                     SortOrder.entries.forEach { order ->
+                        val orderLabel = when (order) {
+                            SortOrder.ADDED -> s.sortAdded
+                            SortOrder.WATCHED_DESC -> s.sortWatchedDesc
+                            SortOrder.RATING_DESC -> s.sortRatingDesc
+                            SortOrder.RATING_ASC -> s.sortRatingAsc
+                            SortOrder.TITLE_AZ -> s.sortTitleAz
+                            SortOrder.BY_GENRE -> s.sortByGenre
+                            SortOrder.MANUAL -> s.sortManual
+                        }
                         MenuItemRow(
-                            title = order.label,
+                            title = orderLabel,
                             trailing = if (state.sortOrder == order) "✓" else "",
                             trailingColor = CinemaAccent,
                             onClick = {
@@ -1369,15 +1382,15 @@ private fun FilterDropdownMenu(
                         )
                     }
 
-                    MenuHeader("Filtros")
+                    MenuHeader(s.filtersHeader)
                     // Year submenu trigger (Feature #8: years live inside submenu!)
                     val yearSummary = when (state.yearFilter) {
-                        "all" -> "Todos"
-                        "none" -> "Sin fecha"
+                        "all" -> s.filterAll
+                        "none" -> s.noDate
                         else -> state.yearFilter
                     }
                     MenuItemRow(
-                        title = "Año de visionado",
+                        title = s.filterYearWatched,
                         trailing = "$yearSummary ›",
                         trailingColor = if (state.yearFilter != "all") CinemaAccent else CinemaTextSecondary,
                         modifier = Modifier.testTag("menu_years_submenu"),
@@ -1385,9 +1398,9 @@ private fun FilterDropdownMenu(
                     )
 
                     // Genre submenu trigger (Feature #8: genres live inside submenu!)
-                    val genreSummary = state.genreFilter?.let { VhsCatalog.genreName(it) } ?: "Todos"
+                    val genreSummary = state.genreFilter?.let { VhsCatalog.genreName(it) } ?: s.filterAll
                     MenuItemRow(
-                        title = "Género",
+                        title = s.filterGenre,
                         trailing = "$genreSummary ›",
                         trailingColor = if (state.genreFilter != null) CinemaAccent else CinemaTextSecondary,
                         modifier = Modifier.testTag("menu_genres_submenu"),
@@ -1396,7 +1409,7 @@ private fun FilterDropdownMenu(
 
                     // Pendientes quick filter (Feature #6)
                     MenuItemRow(
-                        title = "Solo pendientes ($pendingCount)",
+                        title = "${s.filterPendingOnly} ($pendingCount)",
                         trailing = if (state.pendingOnly) "✓" else "",
                         trailingColor = CinemaAccent,
                         onClick = {
@@ -1416,7 +1429,7 @@ private fun FilterDropdownMenu(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Pegatina ★ 5 en lomos", fontSize = 15.sp, color = CinemaText)
+                        Text(s.fiveStarStickerToggle, fontSize = 15.sp, color = CinemaText)
                         Text(
                             text = if (state.showFiveStarStickers) "ON" else "OFF",
                             fontSize = 13.sp,
@@ -1427,7 +1440,7 @@ private fun FilterDropdownMenu(
 
                     if (state.isFilterActive) {
                         MenuItemRow(
-                            title = "Limpiar filtros",
+                            title = s.clearFilters,
                             trailing = "↺",
                             trailingColor = CinemaAccent,
                             onClick = {
@@ -1445,7 +1458,7 @@ private fun FilterDropdownMenu(
                             .background(CinemaSeparator),
                     )
                     MenuItemRow(
-                        title = "Ajustes y copia en la nube",
+                        title = s.settingsAndCloud,
                         trailing = "›",
                         trailingColor = CinemaTextSecondary,
                         modifier = Modifier.testTag("menu_settings"),

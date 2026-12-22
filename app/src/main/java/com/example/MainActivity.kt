@@ -1,6 +1,5 @@
 package com.example
 
-import android.graphics.Color
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -8,7 +7,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -17,9 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AppUpdater
 import com.example.ui.ActiveOverlay
 import com.example.ui.CinemAppViewModel
 import com.example.ui.auth.AuthScreen
@@ -33,6 +45,12 @@ import com.example.ui.components.SettingsOverlay
 import com.example.ui.components.SharePreviewOverlay
 import com.example.ui.components.ShelfScreen
 import com.example.ui.components.YearStatsSheet
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalStrings
+import com.example.ui.i18n.stringsFor
+import com.example.ui.theme.CinemaAccent
+import com.example.ui.theme.CinemaText
+import com.example.ui.theme.CinemaTextSecondary
 import com.example.ui.theme.CinemAppTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -43,8 +61,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent {
             CinemAppTheme {
@@ -67,7 +85,9 @@ class MainActivity : ComponentActivity() {
 
                 val currentUser = authUser
                 if (currentUser == null) {
-                    AuthScreen(
+                    val autoStrings = remember { stringsFor(AppLanguage.AUTO) }
+                    CompositionLocalProvider(LocalStrings provides autoStrings) {
+                        AuthScreen(
                         isSigningIn = isSigningIn,
                         errorMessage = authError,
                         onGoogleSignInClick = {
@@ -92,6 +112,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     )
+                    }
                 } else {
                     key(currentUser.uid) {
                         val viewModel: CinemAppViewModel = viewModel(
@@ -104,6 +125,7 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                         val state by viewModel.uiState.collectAsStateWithLifecycle()
+                        val appStrings = remember(state.appLanguage) { stringsFor(state.appLanguage) }
 
                         LaunchedEffect(state.toastMessage) {
                             val msg = state.toastMessage
@@ -113,6 +135,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        CompositionLocalProvider(LocalStrings provides appStrings) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             ShelfScreen(state = state, viewModel = viewModel)
 
@@ -162,6 +185,81 @@ class MainActivity : ComponentActivity() {
                             state.shareTarget?.let { target ->
                                 SharePreviewOverlay(target = target, viewModel = viewModel)
                             }
+
+                            state.availableUpdate?.let { update ->
+                                val dlProgress = state.updateDownloadProgress
+                                AlertDialog(
+                                    onDismissRequest = {
+                                        if (dlProgress == null) viewModel.dismissUpdatePrompt()
+                                    },
+                                    containerColor = Color(0xFF1F1F24),
+                                    title = { Text(appStrings.updateAvailableTitle, color = CinemaText) },
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = String.format(appStrings.updateAvailableBody, update.versionName),
+                                                color = CinemaTextSecondary,
+                                                fontSize = 14.sp,
+                                            )
+                                            if (dlProgress != null) {
+                                                Spacer(Modifier.height(12.dp))
+                                                Text(
+                                                    text = "${appStrings.downloadingUpdate} ${(dlProgress * 100).toInt()}%",
+                                                    color = CinemaAccent,
+                                                    fontSize = 13.sp,
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                                LinearProgressIndicator(
+                                                    progress = { dlProgress },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    color = CinemaAccent,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(
+                                            enabled = dlProgress == null,
+                                            onClick = {
+                                                if (!AppUpdater.canInstallPackages(context)) {
+                                                    Toast.makeText(context, appStrings.installPermissionToast, Toast.LENGTH_LONG).show()
+                                                    AppUpdater.createInstallPermissionIntent(context)?.let { permIntent ->
+                                                        runCatching { context.startActivity(permIntent) }
+                                                    }
+                                                    return@TextButton
+                                                }
+                                                viewModel.setUpdateDownloadProgress(0f)
+                                                scope.launch {
+                                                    val apkFile = AppUpdater.downloadApk(context, update.apkUrl) { prog ->
+                                                        viewModel.setUpdateDownloadProgress(prog)
+                                                    }
+                                                    if (apkFile != null) {
+                                                        viewModel.dismissUpdatePrompt()
+                                                        runCatching {
+                                                            context.startActivity(AppUpdater.createInstallApkIntent(context, apkFile))
+                                                        }.onFailure {
+                                                            Toast.makeText(context, appStrings.updateFailedToast, Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    } else {
+                                                        viewModel.setUpdateDownloadProgress(null)
+                                                        Toast.makeText(context, appStrings.updateFailedToast, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Text(appStrings.updateNowButton, color = CinemaAccent)
+                                        }
+                                    },
+                                    dismissButton = {
+                                        if (dlProgress == null) {
+                                            TextButton(onClick = { viewModel.dismissUpdatePrompt() }) {
+                                                Text(appStrings.updateLaterButton, color = CinemaTextSecondary)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         }
                     }
                 }

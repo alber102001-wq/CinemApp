@@ -294,4 +294,17 @@ class CinemAppLogicTest {
         assertEquals(0L, film.pos)
         assertEquals(null, film.poster)
     }
+
+    @Test
+    fun appUpdaterVersionComparisonAndUrlValidation() {
+        assertEquals("1.2", com.example.data.AppUpdater.extractNumericVersion("v1.2-beta"))
+        assertEquals("1.10.1", com.example.data.AppUpdater.extractNumericVersion("v1.10.1"))
+        assertTrue(com.example.data.AppUpdater.compareVersions("1.2", "1.1") > 0)
+        assertTrue(com.example.data.AppUpdater.compareVersions("1.10", "1.2") > 0)
+        assertEquals(0, com.example.data.AppUpdater.compareVersions("1.2", "1.2"))
+        assertTrue(com.example.data.AppUpdater.isTrustedGithubUrl("https://github.com/alber102001-wq/CinemApp/releases/download/v1.2-beta/app-release.apk"))
+        assertTrue(com.example.data.AppUpdater.isTrustedGithubUrl("https://objects.githubusercontent.com/github-production-release-asset/123/app.apk"))
+        assertFalse(com.example.data.AppUpdater.isTrustedGithubUrl("http://github.com/evil.apk"))
+        assertFalse(com.example.data.AppUpdater.isTrustedGithubUrl("https://evil.example.com/app.apk"))
+    }
 }

@@ -1,7 +1,15 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.UserProfile
 import com.example.ui.CinemAppUiState
 import com.example.ui.CinemAppViewModel
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaAmber
 import com.example.ui.theme.CinemaGlassBorder
@@ -59,8 +71,12 @@ import com.example.ui.theme.CinemaPanelBg
 import com.example.ui.theme.CinemaRed
 import com.example.ui.theme.CinemaText
 import com.example.ui.theme.CinemaTextSecondary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import kotlin.math.min
 
 @Composable
 fun ProfileOverlay(
@@ -69,7 +85,9 @@ fun ProfileOverlay(
 ) {
     BackHandler { viewModel.closeOverlay() }
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalStrings.current
     val own = state.ownProfile
 
     var editOpen by remember { mutableStateOf(false) }
@@ -77,9 +95,64 @@ fun ProfileOverlay(
     var editHandle by remember(own?.handle) { mutableStateOf(own?.handle.orEmpty()) }
     var editBio by remember(own?.bio) { mutableStateOf(own?.bio.orEmpty()) }
     var editColor by remember(own?.avatarColor) { mutableIntStateOf(own?.avatarColor ?: 0) }
+    var editPhoto by remember(own?.photoBase64) { mutableStateOf(own?.photoBase64) }
     var editPublic by remember(own?.isPublic) { mutableStateOf(own?.isPublic ?: true) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val dataUrl = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+                        if (mime.isNotBlank() && mime !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) {
+                            return@runCatching null
+                        }
+                        val maxInputBytes = 10L * 1024L * 1024L
+                        val fileSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+                        if (fileSize > maxInputBytes) return@runCatching null
+
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+
+                        var sample = 1
+                        while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) {
+                            sample *= 2
+                        }
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val bmp = BitmapFactory.decodeStream(stream, null, opts) ?: return@use null
+                            val side = min(bmp.width, bmp.height).coerceAtLeast(1)
+                            val cx = (bmp.width - side) / 2
+                            val cy = (bmp.height - side) / 2
+                            val square = Bitmap.createBitmap(bmp, cx, cy, side, side)
+                            if (square !== bmp) bmp.recycle()
+                            val scaled = Bitmap.createScaledBitmap(square, 160, 160, true)
+                            if (scaled !== square) square.recycle()
+                            val baos = ByteArrayOutputStream()
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 75, baos)
+                            scaled.recycle()
+                            val encoded = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                            if (encoded.length <= 95_000) encoded else null
+                        }
+                    }.getOrNull()
+                }
+                if (dataUrl != null) {
+                    editPhoto = dataUrl
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Imagen no válida o demasiado grande (máx. 10 MB, JPG/PNG/WEBP).",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
@@ -153,7 +226,7 @@ fun ProfileOverlay(
                 )
                 Spacer(Modifier.height(12.dp))
 
-                Text("Perfil y Amigos", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
+                Text(s.profileTitle, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = CinemaText)
                 Spacer(Modifier.height(12.dp))
 
                 // Own Profile Card
@@ -167,6 +240,7 @@ fun ProfileOverlay(
                         ProfileAvatarBadge(
                             displayName = own?.displayName ?: state.authorName,
                             colorIndex = own?.avatarColor ?: 0,
+                            photoBase64 = own?.photoBase64,
                             size = 50.dp,
                         )
                         Spacer(Modifier.width(12.dp))
@@ -184,9 +258,10 @@ fun ProfileOverlay(
                                 fontSize = 13.sp,
                                 color = if (own?.isPublic != false) CinemaGreen else CinemaAmber,
                             )
-                            if (!own?.bio.isNullOrBlank()) {
+                            val ownBio = own?.bio
+                            if (!ownBio.isNullOrBlank()) {
                                 Text(
-                                    text = own!!.bio,
+                                    text = ownBio,
                                     fontSize = 13.sp,
                                     color = CinemaTextSecondary,
                                     maxLines = 2,
@@ -204,7 +279,7 @@ fun ProfileOverlay(
                     }
                     GlassDivider()
                     GlassListRow(onClick = { editOpen = !editOpen }) {
-                        Text("Editar perfil y privacidad", fontSize = 15.sp, color = CinemaAccent)
+                        Text(s.editProfilePrivacy, fontSize = 15.sp, color = CinemaAccent)
                         Text(if (editOpen) "⌄" else "›", fontSize = 18.sp, color = CinemaTextSecondary)
                     }
                     AnimatedVisibility(visible = editOpen) {
@@ -232,6 +307,33 @@ fun ProfileOverlay(
                                 onValueChange = { if (it.length <= 160) editBio = it },
                             )
                             Spacer(Modifier.height(10.dp))
+
+                            ProfileFieldLabel("Foto de perfil")
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ProfileAvatarBadge(
+                                    displayName = editName.ifBlank { state.authorName },
+                                    colorIndex = editColor,
+                                    photoBase64 = editPhoto,
+                                    size = 42.dp,
+                                )
+                                SmallActionPill("Elegir foto", bg = CinemaAccent.copy(alpha = 0.22f), fg = CinemaAccent) {
+                                    photoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                                if (!editPhoto.isNullOrBlank()) {
+                                    SmallActionPill("Quitar", bg = CinemaRed.copy(alpha = 0.18f), fg = CinemaRed) {
+                                        editPhoto = null
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
 
                             ProfileFieldLabel("Color de avatar")
                             Row(
@@ -286,7 +388,7 @@ fun ProfileOverlay(
                             }
                             Spacer(Modifier.height(10.dp))
                             CinemaPillButton(
-                                text = if (isSaving) "Guardando…" else "Guardar perfil",
+                                text = if (isSaving) s.savingLabel else s.saveProfileButton,
                                 primary = true,
                                 enabled = !isSaving,
                                 modifier = Modifier.fillMaxWidth(),
@@ -298,6 +400,7 @@ fun ProfileOverlay(
                                         displayName = editName,
                                         bio = editBio,
                                         avatarColor = editColor,
+                                        photoBase64 = editPhoto,
                                         isPublic = editPublic,
                                     ) { res ->
                                         isSaving = false
@@ -351,7 +454,7 @@ fun ProfileOverlay(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("Buscar usuarios", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CinemaTextSecondary)
+                Text(s.searchUsersTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CinemaTextSecondary)
                 Spacer(Modifier.height(6.dp))
 
                 // User Search Bar
@@ -366,7 +469,7 @@ fun ProfileOverlay(
                         Spacer(Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f)) {
                             if (searchQuery.isEmpty()) {
-                                Text("Buscar por nombre o @alias…", fontSize = 15.sp, color = CinemaTextSecondary.copy(alpha = 0.45f))
+                                Text(s.searchUsersPlaceholder, fontSize = 15.sp, color = CinemaTextSecondary.copy(alpha = 0.45f))
                             }
                             BasicTextField(
                                 value = searchQuery,
@@ -409,7 +512,7 @@ fun ProfileOverlay(
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ProfileAvatarBadge(user.displayName, user.avatarColor, size = 38.dp)
+                            ProfileAvatarBadge(user.displayName, user.avatarColor, user.photoBase64, size = 38.dp)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -462,7 +565,7 @@ fun ProfileOverlay(
 
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    text = "Amigos que sigues (${state.following.size})",
+                    text = "${s.followingTitle} (${state.following.size})",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = CinemaTextSecondary,
@@ -539,10 +642,23 @@ fun ProfileOverlay(
 fun ProfileAvatarBadge(
     displayName: String,
     colorIndex: Int,
+    photoBase64: String? = null,
     size: Dp = 36.dp,
 ) {
     val bgHex = UserProfile.AVATAR_COLORS[colorIndex.coerceIn(0, UserProfile.AVATAR_COLORS.lastIndex)]
     val initial = displayName.trim().firstOrNull()?.uppercase() ?: "C"
+    val photoBitmap = remember(photoBase64) {
+        if (photoBase64.isNullOrBlank() || !photoBase64.startsWith("data:image/", ignoreCase = true)) {
+            null
+        } else {
+            runCatching {
+                val comma = photoBase64.indexOf(',')
+                val b64 = if (comma >= 0) photoBase64.substring(comma + 1) else photoBase64
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
     Box(
         modifier = Modifier
             .size(size)
@@ -550,12 +666,21 @@ fun ProfileAvatarBadge(
             .background(Color(bgHex)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = initial,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.44f).sp,
-        )
+        if (photoBitmap != null) {
+            Image(
+                bitmap = photoBitmap,
+                contentDescription = displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = initial,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.44f).sp,
+            )
+        }
     }
 }
 

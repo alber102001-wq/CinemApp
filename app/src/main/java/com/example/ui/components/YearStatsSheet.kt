@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.Film
 import com.example.ui.CinemAppUiState
 import com.example.ui.CinemAppViewModel
+import com.example.ui.i18n.LocalStrings
 import com.example.ui.theme.CinemaAccent
 import com.example.ui.theme.CinemaAmber
 import com.example.ui.theme.CinemaGlassBorder
@@ -64,6 +65,7 @@ fun YearStatsSheet(
     viewModel: CinemAppViewModel,
 ) {
     BackHandler { viewModel.closeOverlay() }
+    val s = LocalStrings.current
 
     val tabFilms = remember(state.allFilms, state.tab) {
         state.allFilms.filter { it.type == state.tab && !it.isPending }
@@ -146,13 +148,13 @@ fun YearStatsSheet(
                 Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = if (selectedYear == "Todo") "Estadísticas totales" else "Estadísticas de $selectedYear",
+                    text = if (selectedYear == "Todo") s.totalStatsTitle else "${s.yearStatsTitlePrefix} $selectedYear",
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold,
                     color = CinemaText,
                 )
                 Text(
-                    text = if (state.tab == "tv") "Colección de series" else "Colección de películas",
+                    text = if (state.tab == "tv") s.seriesCollection else s.moviesCollection,
                     fontSize = 14.sp,
                     color = CinemaTextSecondary,
                 )

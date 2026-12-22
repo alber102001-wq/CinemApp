@@ -7,6 +7,7 @@ import android.util.LruCache
 import com.example.model.Film
 import com.example.model.TmdbDetailsResult
 import com.example.model.TmdbSearchResult
+import com.example.ui.i18n.AppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -61,11 +62,15 @@ class TmdbClient(private val storage: FilmStorage) {
         }
     }
 
+    private fun tmdbLanguageTag(): String =
+        AppLanguage.resolve(AppLanguage.fromCode(storage.appLanguageCode)).tmdbLang
+
     suspend fun searchMulti(apiKey: String, query: String): SearchOutcome = withContext(Dispatchers.IO) {
         runCatching {
             val encQ = URLEncoder.encode(query, "UTF-8")
+            val tmdbLang = tmdbLanguageTag()
             val req = Request.Builder()
-                .url(buildApiUrl(apiKey, "/search/multi?language=es-ES&query=$encQ"))
+                .url(buildApiUrl(apiKey, "/search/multi?language=$tmdbLang&query=$encQ"))
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (resp.code == 401) {
@@ -117,8 +122,10 @@ class TmdbClient(private val storage: FilmStorage) {
 
     suspend fun fetchDetails(apiKey: String, mediaType: String, id: Int): TmdbDetailsResult? = withContext(Dispatchers.IO) {
         runCatching {
+            val tmdbLang = tmdbLanguageTag()
+            val iso2 = tmdbLang.substringBefore('-')
             val req = Request.Builder()
-                .url(buildApiUrl(apiKey, "/$mediaType/$id?language=es-ES&append_to_response=credits,images&include_image_language=es,en,null"))
+                .url(buildApiUrl(apiKey, "/$mediaType/$id?language=$tmdbLang&append_to_response=credits,images&include_image_language=$iso2,en,null"))
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext null
@@ -202,8 +209,9 @@ class TmdbClient(private val storage: FilmStorage) {
     suspend fun enrichFilm(apiKey: String, film: Film): Film? = withContext(Dispatchers.IO) {
         val mt = if (film.type == "tv") "tv" else "movie"
         val encQ = URLEncoder.encode(film.title, "UTF-8")
+        val tmdbLang = tmdbLanguageTag()
         val req = Request.Builder()
-            .url(buildApiUrl(apiKey, "/search/$mt?language=es-ES&query=$encQ"))
+            .url(buildApiUrl(apiKey, "/search/$mt?language=$tmdbLang&query=$encQ"))
             .build()
         val hitId = runCatching {
             http.newCall(req).execute().use { resp ->
