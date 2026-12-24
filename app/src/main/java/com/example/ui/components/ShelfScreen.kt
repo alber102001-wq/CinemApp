@@ -1085,25 +1085,15 @@ private fun WoodenCabinet(
                 )
                 gx += grooveStep
             }
-            // Natural shadow attenuation down the cabinet interior (no milky light wash!)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.35f to Color(0x1F000000),
-                    1f to Color(0x66000000),
-                ),
-            )
         }
 
-        // Rows Column (with top padding for rail and horizontal padding for posts)
+        // Rows Column (with top padding for rail and horizontal padding for posts) — uniform illumination across all rows!
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 28.dp, start = 26.dp, end = 26.dp),
         ) {
             rows.forEachIndexed { rowIdx, shelfRow ->
-                // Ceiling light reaches upper shelves more strongly and attenuates naturally on lower shelves
-                val rowLightFactor = (1f - rowIdx * 0.24f).coerceIn(0.28f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1143,29 +1133,18 @@ private fun WoodenCabinet(
                             ),
                     )
 
-                    // Tapes row sitting on the shelf plank (bottom = 27dp)
+                    // Tapes row sitting on the shelf plank (bottom = 27dp) — uniform brightness across every row & position
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 8.dp, bottom = 27.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        var cursorX = 34f // 26u left post + 8u row start padding
                         for (film in shelfRow.films) {
                             val sw = VhsCatalog.spineWidth(film).toFloat()
                             val tl = VhsCatalog.tiltOf(film)
                             val leftMargin = if (tl != null && tl.angleDeg < 0f) tl.extraWidth else 0f
                             val rightMargin = 1.6f + (if (tl != null && tl.angleDeg > 0f) tl.extraWidth else 0f)
-                            val tapeCenterX = cursorX + leftMargin + sw * 0.5f
-                            cursorX += leftMargin + sw + rightMargin
-
-                            // Compute real horizontal proximity to the 3 overhead ceiling lamps (135, 350, 565)
-                            var lampPool = 0f
-                            for (lamp in LAMPS) {
-                                val dx = tapeCenterX - lamp.xUnits
-                                lampPool += 1f / (1f + (dx * dx) / 14000f)
-                            }
-                            val localExposure = (rowLightFactor * (0.76f + lampPool * 0.30f)).coerceIn(0.48f, 1.24f)
 
                             val matches = if (hasSearch) viewModel.matchesSearch(film, searchQuery) else true
                             val dimAlpha = if (matches) 1f else 0.16f
@@ -1178,7 +1157,7 @@ private fun WoodenCabinet(
                                     rightMarginUnits = rightMargin,
                                     tiltAngle = tl?.angleDeg ?: 0f,
                                     dimAlpha = dimAlpha,
-                                    localExposure = localExposure,
+                                    localExposure = 1.04f,
                                     showFiveStar = showFiveStar,
                                     spineVersion = spineVersion,
                                     viewModel = viewModel,
@@ -1209,29 +1188,13 @@ private fun WoodenCabinet(
             isLeft = false,
         )
 
-        // Shelf Planks + Labels drawn over the posts (exposure per row attenuated with ColorMatrix, zero milky fog!)
+        // Shelf Planks + Labels drawn over the posts (uniform bright warm lighting on every shelf row!)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 28.dp),
         ) {
-            rows.forEachIndexed { rowIdx, shelfRow ->
-                val rowLightFactor = (1f - rowIdx * 0.18f).coerceIn(0.46f, 1f)
-                val plankColorFilter = remember(rowLightFactor) {
-                    val rScale = (0.72f + 0.34f * rowLightFactor)
-                    val gScale = (0.70f + 0.31f * rowLightFactor)
-                    val bScale = (0.68f + 0.27f * rowLightFactor)
-                    ColorFilter.colorMatrix(
-                        ColorMatrix(
-                            floatArrayOf(
-                                rScale, 0f, 0f, 0f, 0f,
-                                0f, gScale, 0f, 0f, 0f,
-                                0f, 0f, bScale, 0f, 0f,
-                                0f, 0f, 0f, 1f, 0f,
-                            )
-                        )
-                    )
-                }
+            rows.forEachIndexed { _, shelfRow ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1249,7 +1212,6 @@ private fun WoodenCabinet(
                                 bitmap = wpImg,
                                 contentDescription = null,
                                 contentScale = ContentScale.FillBounds,
-                                colorFilter = plankColorFilter,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
@@ -1261,7 +1223,7 @@ private fun WoodenCabinet(
                             // Crisp 1px specular oil glint right along the very top edge + natural dark underside shadow
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    0f to Color(0xFFFFE5BD).copy(alpha = (0.18f * rowLightFactor).coerceIn(0.05f, 0.18f)),
+                                    0f to Color(0xFFFFE5BD).copy(alpha = 0.18f),
                                     0.06f to Color.Transparent,
                                     0.74f to Color.Transparent,
                                     0.90f to Color(0x66000000),
@@ -1430,18 +1392,6 @@ private fun WoodPost(modifier: Modifier, woodBmp: ImageBitmap?, isLeft: Boolean)
 private fun CabinetBase(wood: WoodTextures?) {
     val wpImg = remember(wood) { wood?.wp?.takeIf { !it.isRecycled }?.asImageBitmap() }
     val wpoImg = remember(wood) { wood?.wpo?.takeIf { !it.isRecycled }?.asImageBitmap() }
-    val baseFilter = remember {
-        ColorFilter.colorMatrix(
-            ColorMatrix(
-                floatArrayOf(
-                    0.76f, 0f, 0f, 0f, 0f,
-                    0f, 0.74f, 0f, 0f, 0f,
-                    0f, 0f, 0.72f, 0f, 0f,
-                    0f, 0f, 0f, 1f, 0f,
-                )
-            )
-        )
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1459,7 +1409,6 @@ private fun CabinetBase(wood: WoodTextures?) {
                     bitmap = wpImg,
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
-                    colorFilter = baseFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
