@@ -44,6 +44,7 @@ data class WoodTextures(
     val wt: Bitmap,
     val wpo: Bitmap,
     val wk: Bitmap,
+    val wall: Bitmap,
 )
 
 data class ArtRenderResult(
@@ -168,28 +169,161 @@ class VhsArtEngine(
         val fWt = File(storage.woodDir, "wood_v${v}_wt.jpg")
         val fWpo = File(storage.woodDir, "wood_v${v}_wpo.jpg")
         val fWk = File(storage.woodDir, "wood_v${v}_wk.jpg")
+        val fWall = File(storage.woodDir, "wood_v${v}_wall.jpg")
 
         val cachedWp = storage.loadCachedBitmap(fWp)
         val cachedWt = storage.loadCachedBitmap(fWt)
         val cachedWpo = storage.loadCachedBitmap(fWpo)
         val cachedWk = storage.loadCachedBitmap(fWk)
-        if (cachedWp != null && cachedWt != null && cachedWpo != null && cachedWk != null) {
-            return@withContext WoodTextures(cachedWp, cachedWt, cachedWpo, cachedWk)
+        val cachedWall = storage.loadCachedBitmap(fWall)
+        if (cachedWp != null && cachedWt != null && cachedWpo != null && cachedWk != null && cachedWall != null) {
+            return@withContext WoodTextures(cachedWp, cachedWt, cachedWpo, cachedWk, cachedWall)
         }
 
-        val wp = cachedWp ?: generateWoodTexture(1200, 46, vertical = false, seed = 3, dark = 0.90f, nails = false).also {
-            storage.saveCachedBitmap(fWp, it, Bitmap.CompressFormat.JPEG, 92)
+        val wp = cachedWp ?: generateWoodTexture(
+            w = 1200,
+            h = 46,
+            vertical = false,
+            seed = 3,
+            dark = 0.88f,
+            nails = false,
+            litMode = WoodLitMode.SHELF_PLANK,
+        ).also {
+            storage.saveCachedBitmap(fWp, it, Bitmap.CompressFormat.JPEG, 93)
         }
-        val wt = cachedWt ?: generateWoodTexture(1200, 52, vertical = false, seed = 5, dark = 0.92f, nails = false).also {
-            storage.saveCachedBitmap(fWt, it, Bitmap.CompressFormat.JPEG, 92)
+        val wt = cachedWt ?: generateWoodTexture(
+            w = 1200,
+            h = 52,
+            vertical = false,
+            seed = 5,
+            dark = 0.90f,
+            nails = false,
+            litMode = WoodLitMode.TOP_CROWN,
+        ).also {
+            storage.saveCachedBitmap(fWt, it, Bitmap.CompressFormat.JPEG, 93)
         }
-        val wpo = cachedWpo ?: generateWoodTexture(52, 900, vertical = true, seed = 7, dark = 0.86f, nails = false).also {
-            storage.saveCachedBitmap(fWpo, it, Bitmap.CompressFormat.JPEG, 92)
+        val wpo = cachedWpo ?: generateWoodTexture(
+            w = 52,
+            h = 900,
+            vertical = true,
+            seed = 7,
+            dark = 0.86f,
+            nails = false,
+            litMode = WoodLitMode.NONE,
+        ).also {
+            storage.saveCachedBitmap(fWpo, it, Bitmap.CompressFormat.JPEG, 93)
         }
-        val wk = cachedWk ?: generateWoodTexture(360, 360, vertical = true, seed = 9, dark = 0.34f, nails = false).also {
-            storage.saveCachedBitmap(fWk, it, Bitmap.CompressFormat.JPEG, 92)
+        val wk = cachedWk ?: generateWoodTexture(
+            w = 360,
+            h = 360,
+            vertical = true,
+            seed = 9,
+            dark = 0.36f,
+            nails = false,
+            litMode = WoodLitMode.NONE,
+        ).also {
+            storage.saveCachedBitmap(fWk, it, Bitmap.CompressFormat.JPEG, 93)
         }
-        WoodTextures(wp, wt, wpo, wk)
+        val wall = cachedWall ?: generateLitWallTexture(700, 440).also {
+            storage.saveCachedBitmap(fWall, it, Bitmap.CompressFormat.JPEG, 95)
+        }
+        WoodTextures(wp, wt, wpo, wk, wall)
+    }
+
+    private enum class WoodLitMode { NONE, TOP_CROWN, SHELF_PLANK }
+
+    /**
+     * Physically-based 2D radiosity & Spotlight renderer for the videoclub upper plaster wall (700 x 440 logical units).
+     * Zero translucent fog ovals: every pixel computes real matte stucco micro-albedo * (ambient + 3 downward cone lamps + neon tube falloff),
+     * plus triangular dithering so 8-bit gradients never show banding rings!
+     */
+    private fun generateLitWallTexture(w: Int, h: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(w * h)
+        // Exact lamp rim positions matching ShelfScreen LAMPS (xUnits, rimY = cordUnits + shadeHeightUnits)
+        val lampX = floatArrayOf(135f, 350f, 565f)
+        val lampRimY = floatArrayOf(150f, 126f, 158f)
+        val zWall = 105f // physical distance from hanging lamp / neon plane to back plaster wall
+
+        for (py in 0 until h) {
+            val y = py.toFloat()
+            for (px in 0 until w) {
+                val x = px.toFloat()
+
+                // 1. Matte dark architectural microcement / plaster wall albedo (subtle mineral grain + fine texture)
+                val plasterMacro = fbm(x * 0.014f + 4.1f, y * 0.014f + 1.7f, 3) // ~0..0.88
+                val plasterFine = vnz(x * 0.28f + 9.3f, y * 0.28f + 3.5f)
+                val plasterGrain = nh(px * 3 + 17, py * 3 + 31)
+                // Base reflectance around ~0.16..0.24 (neutral warm charcoal plaster)
+                val albedo = (0.155f + (plasterMacro - 0.44f) * 0.075f + (plasterFine - 0.5f) * 0.032f + (plasterGrain - 0.5f) * 0.018f)
+                    .coerceIn(0.11f, 0.26f)
+                val albR = albedo * 1.04f
+                val albG = albedo * 0.99f
+                val albB = albedo * 0.97f
+
+                // 2. Low ambient ceiling/room light (darker near very top ceiling above opaque shades)
+                val ceilingVert = (y / h.toFloat()).coerceIn(0f, 1f)
+                var irR = 30f + ceilingVert * 14f
+                var irG = 29f + ceilingVert * 13f
+                var irB = 33f + ceilingVert * 14f
+
+                // 3. Three opaque conical pendant lamps: light ONLY projects downward below each shade's rim!
+                for (i in 0..2) {
+                    val lx = lampX[i]
+                    val ly = lampRimY[i]
+                    val dy = y - ly
+                    // Smooth penumbra right across the rim plane (-8u..+18u) due to recessed bulb & wall offset; zero light above shade!
+                    if (dy > -10f) {
+                        val rimCutoff = ((dy + 10f) / 28f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                        val dx = x - lx
+                        val dist3dSq = dx * dx + dy * dy + zWall * zWall
+                        val dist3d = kotlin.math.sqrt(dist3dSq)
+                        // Downward cone directionality: cos(theta) = dy_eff / dist3d, raised to spotlight exponent
+                        val dyEff = max(0f, dy + 16f)
+                        val cosCone = (dyEff / dist3d).coerceIn(0f, 1f)
+                        // Wide conical shade beam cutoff (~58 deg half-angle) with ultra-smooth cubic feathering (NO hard arc!)
+                        val radialRatio = abs(dx) / (dyEff * 1.32f + 42f)
+                        val coneMask = (1f - radialRatio).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+
+                        // Inverse-square physical irradiance (warm 2700K incandescent/LED tungsten-warm tone)
+                        val atten = (3400000f / (dist3dSq + 9500f)) * cosCone.pow(1.15f) * coneMask * rimCutoff
+                        irR += atten * 1.08f
+                        irG += atten * 0.84f
+                        irB += atten * 0.54f
+                    }
+                }
+
+                // 4. Physical glass Neon Sign ("CINEMAPP" spans x = 86..614, y = 308..362) illuminating the plaster right behind the letters!
+                val clampedNeonX = x.coerceIn(92f, 608f)
+                val dxNeon = x - clampedNeonX
+                val dyNeon = y - 335f
+                // Subtle letter-density modulation along X so the red wall illumination feels cast by actual letter tubes, not a flat oval
+                val letterRipple = 0.90f + 0.10f * sin((x - 90f) * 0.095f)
+                val dNeonSq = dxNeon * dxNeon * 0.85f + dyNeon * dyNeon * 1.35f + 1350f
+                val neonIrr = (360000f / dNeonSq) * letterRipple
+                // Subtract shadow cast on wall by top cabinet crown below y = 418
+                val cabinetOcc = if (y > 410f) (1f - ((y - 410f) / 22f).coerceIn(0f, 1f) * 0.35f) else 1f
+
+                irR += neonIrr * 1.35f * cabinetOcc
+                irG += neonIrr * 0.18f * cabinetOcc
+                irB += neonIrr * 0.11f * cabinetOcc
+
+                // 5. Compute reflected radiance = Albedo * Irradiance, with gentle filmic shoulder + triangular dithering
+                val dither = (nh(px * 7 + 3, py * 13 + 5) - nh(px * 11 + 19, py * 5 + 23)) * 1.35f
+                val outR = (filmicTone(albR * irR) + dither).roundToInt().coerceIn(0, 255)
+                val outG = (filmicTone(albG * irG) + dither).roundToInt().coerceIn(0, 255)
+                val outB = (filmicTone(albB * irB) + dither).roundToInt().coerceIn(0, 255)
+                pixels[py * w + px] = Color.rgb(outR, outG, outB)
+            }
+        }
+        bmp.setPixels(pixels, 0, w, 0, 0, w, h)
+        return bmp
+    }
+
+    private fun filmicTone(v: Float): Float {
+        // Preserves deep blacks and rich saturated colors while preventing harsh clipping at 255
+        if (v <= 0f) return 0f
+        return (255f * (v / (v + 185f)) * 1.38f).coerceAtMost(255f)
     }
 
     /* ---------- wood procedural generator ---------- */
@@ -236,6 +370,7 @@ class VhsArtEngine(
         seed: Int,
         dark: Float,
         nails: Boolean,
+        litMode: WoodLitMode = WoodLitMode.NONE,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val pixels = IntArray(w * h)
@@ -244,6 +379,7 @@ class VhsArtEngine(
 
         val L = if (vertical) h.toFloat() else w.toFloat()
         val T = if (vertical) w.toFloat() else h.toFloat()
+        val lampLogicalX = floatArrayOf(135f, 350f, 565f)
 
         // Generate 1–3 organic knots along long planks/posts so wood grain physically bends around them
         data class Knot(val ku: Float, val kv: Float, val ru: Float, val rv: Float, val strength: Float)
@@ -311,12 +447,53 @@ class VhsArtEngine(
                     0.18f * deepPore
                 t = (t * (1f - knotDark * 0.72f)).coerceIn(0.02f, 1.05f)
 
-                val cr = 34f + t * 114f + (ageMottle - 0.5f) * 24f - knotDark * 22f
-                val cg = 20f + t * 73f + (ageMottle - 0.5f) * 15f - knotDark * 15f
-                val cb = 12f + t * 44f + (ageMottle - 0.5f) * 9f - knotDark * 10f
-                val ri = (cr * dark).roundToInt().coerceIn(0, 255)
-                val gi = (cg * dark).roundToInt().coerceIn(0, 255)
-                val bi = (cb * dark).roundToInt().coerceIn(0, 255)
+                var cr = (34f + t * 114f + (ageMottle - 0.5f) * 24f - knotDark * 22f) * dark
+                var cg = (20f + t * 73f + (ageMottle - 0.5f) * 15f - knotDark * 15f) * dark
+                var cb = (12f + t * 44f + (ageMottle - 0.5f) * 9f - knotDark * 10f) * dark
+
+                // Physical surface exposure multiplication (wood grain itself brightens under overhead lamps & crimson neon!)
+                if (!vertical && litMode != WoodLitMode.NONE) {
+                    val xLog = (px.toFloat() / w.toFloat()) * 700f
+                    val yNorm = (py.toFloat() / h.toFloat()).coerceIn(0f, 1f)
+                    // 3D rounded plank front-face normal: upper bevel faces upward toward lamps/neon, underside turns away into shadow
+                    val topBevel = (1f - yNorm / 0.24f).coerceIn(0f, 1f)
+                    val frontFace = (1f - ((yNorm - 0.18f).coerceAtLeast(0f) / 0.82f).pow(1.65f)) * 0.42f + 0.58f
+
+                    // Sum incident warm 2700K light from the 3 overhead pendant lamps at their exact X positions
+                    var lampExposure = 0f
+                    for (lx in lampLogicalX) {
+                        val dx = xLog - lx
+                        lampExposure += 1f / (1f + (dx * dx) / 10500f)
+                    }
+                    // Specular sheen responds more strongly on dense earlywood fibers than inside deep pores
+                    val grainReflect = (0.45f + 0.75f * t) * (1f - deepPore * 0.65f)
+
+                    if (litMode == WoodLitMode.TOP_CROWN) {
+                        // Top crown sits directly beneath the crimson CINEMAPP neon (x = 88..612) AND the 3 warm lamps
+                        val dxNeon = xLog - xLog.coerceIn(95f, 605f)
+                        val neonSpan = 1f / (1f + (dxNeon * dxNeon) / 2200f)
+                        val letterMod = 0.90f + 0.10f * sin((xLog - 90f) * 0.095f)
+                        val neonHit = neonSpan * letterMod * (0.35f + 0.95f * topBevel)
+                        val warmHit = lampExposure * (0.22f + 0.58f * topBevel)
+
+                        // Multiply actual wood pigment (dark veins remain dark, warm wood fibers glow crimson + warm gold!)
+                        cr = cr * (frontFace * (0.86f + warmHit * 0.68f + neonHit * 1.15f)) +
+                            grainReflect * topBevel * (neonHit * 36f + warmHit * 18f)
+                        cg = cg * (frontFace * (0.84f + warmHit * 0.52f + neonHit * 0.14f)) +
+                            grainReflect * topBevel * (warmHit * 12f + neonHit * 4f)
+                        cb = cb * (frontFace * (0.82f + warmHit * 0.34f + neonHit * 0.08f)) +
+                            grainReflect * topBevel * (warmHit * 6f + neonHit * 2f)
+                    } else if (litMode == WoodLitMode.SHELF_PLANK) {
+                        val warmHit = lampExposure * (0.18f + 0.52f * topBevel)
+                        cr = cr * (frontFace * (0.84f + warmHit * 0.62f)) + grainReflect * topBevel * warmHit * 16f
+                        cg = cg * (frontFace * (0.83f + warmHit * 0.48f)) + grainReflect * topBevel * warmHit * 11f
+                        cb = cb * (frontFace * (0.82f + warmHit * 0.32f)) + grainReflect * topBevel * warmHit * 6f
+                    }
+                }
+
+                val ri = cr.roundToInt().coerceIn(0, 255)
+                val gi = cg.roundToInt().coerceIn(0, 255)
+                val bi = cb.roundToInt().coerceIn(0, 255)
                 pixels[py * w + px] = Color.rgb(ri, gi, bi)
             }
         }

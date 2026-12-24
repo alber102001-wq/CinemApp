@@ -367,7 +367,7 @@ data class TmdbDetailsResult(
 
 object VhsCatalog {
     const val ART_VERSION = 5 // bumped after fixing PorterDuff.Mode.MULTIPLY & grain OVERLAY blending
-    const val WOOD_VERSION = 5 // realistic aged videoclub solid walnut/oak with deep grain, organic knots & worn patina
+    const val WOOD_VERSION = 6 // physically lit plaster wall + per-pixel exposed aged solid wood crown & planks (zero milky fog overlays)
     const val DEFAULT_AUTHOR = "Alberto Pérez Agúndez"
 
     val FONTS: List<FontSpec> = listOf(

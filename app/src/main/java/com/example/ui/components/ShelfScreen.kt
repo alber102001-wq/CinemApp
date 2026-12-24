@@ -77,6 +77,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
@@ -165,9 +167,9 @@ fun ShelfScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color(0xFF161316),
-                    0.32f to Color(0xFF0E0C0E),
-                    1f to Color(0xFF060507),
+                    0f to Color(0xFF070709),
+                    0.35f to Color(0xFF09090B),
+                    1f to Color(0xFF050507),
                 )
             ),
     ) {
@@ -310,134 +312,92 @@ fun ShelfScreen(
                             translationY = clY
                         },
                 ) {
-                    // Background plaster wall softly washed by the 3 ceiling lamps (NO visible rays/cones in the air!)
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(520.dp),
-                    ) {
-                        val u = size.width / 700f
-                        for (lamp in LAMPS) {
-                            val cx = lamp.xUnits * u
-                            val rimY = (lamp.cordUnits + lamp.shadeHeightUnits) * u
-                            // Wide, ultra-smooth inverse-square warm light pool on the wall behind the sign & top crown
-                            drawOval(
-                                brush = Brush.radialGradient(
-                                    0f to Color(0x1FFFE5BA),
-                                    0.36f to Color(0x0FFFDDA8),
-                                    0.72f to Color(0x05FFD494),
-                                    1f to Color.Transparent,
-                                    center = Offset(cx, rimY + 135f * u),
-                                    radius = 270f * u,
-                                ),
-                                topLeft = Offset(cx - 250f * u, rimY - 20f * u),
-                                size = androidx.compose.ui.geometry.Size(500f * u, 370f * u),
-                                blendMode = BlendMode.Screen,
-                            )
-                        }
+                    // Physically rendered matte plaster wall illuminated per-pixel by the 3 downward pendant cones & crimson neon
+                    // (ZERO translucent fog ovals or hard arc cutoffs!)
+                    val wallImg = remember(state.woodTextures) {
+                        state.woodTextures?.wall?.takeIf { !it.isRecycled }?.asImageBitmap()
+                    }
+                    if (wallImg != null) {
+                        Image(
+                            bitmap = wallImg,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(440.dp),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(440.dp)
+                                .background(Color(0xFF0A090B)),
+                        )
                     }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Ceiling space above Neon Sign (250dp)
                         Spacer(modifier = Modifier.fillMaxWidth().height(250.dp))
 
-                        // Neon CINEMAPP Sign (170dp) + Wooden Cabinet with atmospheric neon bloom
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                NeonSign()
+                        // Neon CINEMAPP Sign (170dp) + Wooden Cabinet (all surface illumination is physically baked into the materials!)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            NeonSign()
 
-                                WoodenCabinet(
-                                    rows = state.shelfRows,
-                                    wood = state.woodTextures,
-                                    showFiveStar = state.showFiveStarStickers,
-                                    searchQuery = state.searchQuery,
-                                    spineVersion = spineVersion,
-                                    viewModel = viewModel,
-                                    isEmptyMessage = when {
-                                        state.visibleCount == 0 && state.isFilterActive -> s.emptyFiltered
-                                        state.visibleCount == 0 -> s.emptyShelf
-                                        else -> null
-                                    },
-                                    onTapeTap = { film ->
-                                        if (menuOpen) {
-                                            menuOpen = false
-                                        } else {
-                                            viewModel.openFilmDetail(film.id)
-                                        }
-                                    },
-                                    onRowDoubleTap = { rowIdx ->
-                                        if (menuOpen) {
-                                            menuOpen = false
-                                            return@WoodenCabinet
-                                        }
-                                        if (zoom < 1.15f) {
-                                            val rowCenterY = 250f + 170f + 28f + rowIdx * 352f + 176f
-                                            val focusPxX = with(baseDensity) { 350.dp.toPx() }
-                                            val focusPxY = with(baseDensity) { rowCenterY.dp.toPx() }
-                                            animateZoomTo(1.75f, focusContentPxX = focusPxX, focusContentPxY = focusPxY)
-                                        } else {
-                                            animateZoomTo(fitZ)
-                                        }
-                                    },
-                                )
-                            }
-
-                            // Realistic inverse-square crimson neon atmospheric bloom + subtle reflection on top wooden crown
-                            Canvas(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .offset(y = (-30).dp)
-                                    .requiredWidth(820.dp)
-                                    .height(280.dp),
-                            ) {
-                                // Wide soft wall bloom around sign
-                                drawOval(
-                                    brush = Brush.radialGradient(
-                                        0f to Color(0x3BE52E20),
-                                        0.38f to Color(0x16C82015),
-                                        0.78f to Color(0x05A0140C),
-                                        1f to Color.Transparent,
-                                        center = Offset(size.width / 2f, size.height * 0.42f),
-                                        radius = size.width * 0.44f,
-                                    ),
-                                    blendMode = BlendMode.Screen,
-                                )
-                                // Crisp specular red grazing reflection strictly along the top lip of the wooden crown rail
-                                drawOval(
-                                    brush = Brush.radialGradient(
-                                        0f to Color(0x44FF4436),
-                                        0.45f to Color(0x14D42418),
-                                        1f to Color.Transparent,
-                                        center = Offset(size.width / 2f, size.height * 0.72f),
-                                        radius = size.width * 0.36f,
-                                    ),
-                                    topLeft = Offset(size.width * 0.1f, size.height * 0.67f),
-                                    size = androidx.compose.ui.geometry.Size(size.width * 0.8f, size.height * 0.12f),
-                                    blendMode = BlendMode.Screen,
-                                )
-                            }
+                            WoodenCabinet(
+                                rows = state.shelfRows,
+                                wood = state.woodTextures,
+                                showFiveStar = state.showFiveStarStickers,
+                                searchQuery = state.searchQuery,
+                                spineVersion = spineVersion,
+                                viewModel = viewModel,
+                                isEmptyMessage = when {
+                                    state.visibleCount == 0 && state.isFilterActive -> s.emptyFiltered
+                                    state.visibleCount == 0 -> s.emptyShelf
+                                    else -> null
+                                },
+                                onTapeTap = { film ->
+                                    if (menuOpen) {
+                                        menuOpen = false
+                                    } else {
+                                        viewModel.openFilmDetail(film.id)
+                                    }
+                                },
+                                onRowDoubleTap = { rowIdx ->
+                                    if (menuOpen) {
+                                        menuOpen = false
+                                        return@WoodenCabinet
+                                    }
+                                    if (zoom < 1.15f) {
+                                        val rowCenterY = 250f + 170f + 28f + rowIdx * 352f + 176f
+                                        val focusPxX = with(baseDensity) { 350.dp.toPx() }
+                                        val focusPxY = with(baseDensity) { rowCenterY.dp.toPx() }
+                                        animateZoomTo(1.75f, focusContentPxX = focusPxX, focusContentPxY = focusPxY)
+                                    } else {
+                                        animateZoomTo(fitZ)
+                                    }
+                                },
+                            )
                         }
 
                         // Base & Feet (50dp)
                         CabinetBase(wood = state.woodTextures)
 
-                        // Floor subtle warm ambient bounce (80dp)
+                        // Floor subtle shadow & ambient grounding (80dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(80.dp)
                                 .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(Color(0x16FFDCA8), Color.Transparent),
-                                        center = Offset(with(LocalDensity.current) { 350.dp.toPx() }, 0f),
-                                        radius = with(LocalDensity.current) { 360.dp.toPx() },
+                                    Brush.verticalGradient(
+                                        0f to Color(0x99000000),
+                                        0.35f to Color(0x33000000),
+                                        1f to Color.Transparent,
                                     )
                                 ),
                         )
                     }
 
-                    // D2 Minimalist Ceiling Pendant Cones + Long Volumetric Overhead Light Beams
-                    // Placed as an overlay across the top 1050dp so warm ceiling light naturally crosses the wall, sign, and upper shelves!
+                    // Physical ceiling pendant fixtures (no air fog or oval stickers!)
                     HangingLamps()
                 }
             }
@@ -793,30 +753,11 @@ private fun HangingLamps() {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(270.dp),
+            .height(220.dp),
     ) {
         val u = size.width / 700f
 
-        // 1. Only a subtle, physically realistic optical halo right around the recessed warm emitter (NO visible rays/cones in the air!)
-        for (lamp in LAMPS) {
-            val cx = lamp.xUnits * u
-            val rimY = (lamp.cordUnits + lamp.shadeHeightUnits) * u
-            drawOval(
-                brush = Brush.radialGradient(
-                    0f to Color(0x38FFF1D4),
-                    0.38f to Color(0x14FFE3B3),
-                    0.75f to Color(0x04FFD99E),
-                    1f to Color.Transparent,
-                    center = Offset(cx, rimY + 6f * u),
-                    radius = 74f * u,
-                ),
-                topLeft = Offset(cx - 74f * u, rimY - 40f * u),
-                size = androidx.compose.ui.geometry.Size(148f * u, 98f * u),
-                blendMode = BlendMode.Screen,
-            )
-        }
-
-        // 2. Physical minimalist pendant fixtures (matte anodized aluminum cones + warm brass interior)
+        // Physical minimalist pendant fixtures ONLY — zero floating ovals or rays in the air!
         for (lamp in LAMPS) {
             val cx = lamp.xUnits * u
             val cordBottom = lamp.cordUnits * u
@@ -824,10 +765,17 @@ private fun HangingLamps() {
             val sh = lamp.shadeHeightUnits * u
             val rimY = cordBottom + sh
 
-            // Ceiling canopy rose
+            // Soft physical shadow of suspension cord & conical shade cast slightly down/back onto the dark wall
+            drawRect(
+                color = Color(0x45000000),
+                topLeft = Offset(cx + 3f * u, 4f * u),
+                size = androidx.compose.ui.geometry.Size(2.6f * u, cordBottom - 4f * u),
+            )
+
+            // Ceiling canopy rose (in deep ceiling shadow)
             drawRoundRect(
                 brush = Brush.horizontalGradient(
-                    listOf(Color(0xFF141518), Color(0xFF2C2E34), Color(0xFF121316)),
+                    listOf(Color(0xFF0E0F12), Color(0xFF212328), Color(0xFF0C0D10)),
                     startX = cx - 9f * u,
                     endX = cx + 9f * u,
                 ),
@@ -836,31 +784,31 @@ private fun HangingLamps() {
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * u, 1.5f * u),
             )
 
-            // Braided matte fabric suspension cord with subtle cylindrical highlight
+            // Braided matte fabric suspension cord (unlit above the opaque shade)
             drawRect(
                 brush = Brush.horizontalGradient(
-                    listOf(Color(0xFF17181B), Color(0xFF34363D), Color(0xFF141518)),
-                    startX = cx - 1.4f * u,
-                    endX = cx + 1.4f * u,
+                    listOf(Color(0xFF101114), Color(0xFF26282E), Color(0xFF0E0F12)),
+                    startX = cx - 1.3f * u,
+                    endX = cx + 1.3f * u,
                 ),
-                topLeft = Offset(cx - 1.4f * u, 4f * u),
-                size = androidx.compose.ui.geometry.Size(2.8f * u, cordBottom - 4f * u),
+                topLeft = Offset(cx - 1.3f * u, 4f * u),
+                size = androidx.compose.ui.geometry.Size(2.6f * u, cordBottom - 4f * u),
             )
 
             // Machined brushed brass collar / socket neck
             drawRoundRect(
                 brush = Brush.horizontalGradient(
-                    listOf(Color(0xFF6E532F), Color(0xFFC8A06A), Color(0xFF8C6B3E), Color(0xFF4E391E)),
-                    startX = cx - 5.5f * u,
-                    endX = cx + 5.5f * u,
+                    listOf(Color(0xFF4E3A1F), Color(0xFFA68250), Color(0xFF70542F), Color(0xFF382814)),
+                    startX = cx - 5.2f * u,
+                    endX = cx + 5.2f * u,
                 ),
-                topLeft = Offset(cx - 5.5f * u, cordBottom - 6f * u),
-                size = androidx.compose.ui.geometry.Size(11f * u, 9f * u),
+                topLeft = Offset(cx - 5.2f * u, cordBottom - 6f * u),
+                size = androidx.compose.ui.geometry.Size(10.4f * u, 8.5f * u),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u),
             )
 
-            // Minimalist tapered conical aluminum shade (3D cylindrical metallic gradient)
-            val neckHalf = 6.5f * u
+            // Minimalist tapered conical matte-black/charcoal aluminum shade (self-shadowed on top, subtle ambient sheen)
+            val neckHalf = 6.2f * u
             val rimHalf = sw * 0.5f
             val conePath = Path().apply {
                 moveTo(cx - neckHalf, cordBottom + 2f * u)
@@ -881,25 +829,25 @@ private fun HangingLamps() {
             drawPath(
                 path = conePath,
                 brush = Brush.horizontalGradient(
-                    0f to Color(0xFF131417),
-                    0.24f to Color(0xFF282A30),
-                    0.38f to Color(0xFF393C44),
-                    0.58f to Color(0xFF202227),
-                    0.86f to Color(0xFF121316),
-                    1f to Color(0xFF1D1F24),
+                    0f to Color(0xFF0E0F12),
+                    0.24f to Color(0xFF1F2126),
+                    0.38f to Color(0xFF2D3037),
+                    0.58f to Color(0xFF181A1E),
+                    0.86f to Color(0xFF0D0E11),
+                    1f to Color(0xFF16181C),
                     startX = cx - rimHalf,
                     endX = cx + rimHalf,
                 ),
             )
 
-            // Warm brushed brass inner reflector ellipse visible at the bottom opening of the cone
-            val ovalH = 10.5f * u
+            // Warm brushed brass inner reflector visible inside the bottom opening of the cone
+            val ovalH = 9.6f * u
             drawOval(
                 brush = Brush.radialGradient(
-                    0f to Color(0xFFFFF8E8),
-                    0.42f to Color(0xFFFFDFA6),
-                    0.78f to Color(0xFFC28E46),
-                    1f to Color(0xFF5E411D),
+                    0f to Color(0xFFFFF6E3),
+                    0.44f to Color(0xFFFFDB9E),
+                    0.78f to Color(0xFFB8833D),
+                    1f to Color(0xFF4D3416),
                     center = Offset(cx, rimY - 1f * u),
                     radius = rimHalf,
                 ),
@@ -907,14 +855,14 @@ private fun HangingLamps() {
                 size = androidx.compose.ui.geometry.Size((rimHalf - 1.2f * u) * 2f, ovalH),
             )
 
-            // Diffused warm opal LED emitter recessed inside the cone
-            val bulbHalf = rimHalf * 0.44f
-            val bulbH = 5.4f * u
+            // Diffused warm opal bulb recessed inside the cone reflector
+            val bulbHalf = rimHalf * 0.38f
+            val bulbH = 4.6f * u
             drawOval(
                 brush = Brush.radialGradient(
                     0f to Color(0xFFFFFFFF),
-                    0.55f to Color(0xFFFFF1D0),
-                    1f to Color(0x00FFE0A3),
+                    0.60f to Color(0xFFFFEFC8),
+                    1f to Color(0x00FFD996),
                     center = Offset(cx, rimY - 1.2f * u),
                     radius = bulbHalf,
                 ),
@@ -922,12 +870,12 @@ private fun HangingLamps() {
                 size = androidx.compose.ui.geometry.Size(bulbHalf * 2f, bulbH),
             )
 
-            // Thin dark anodized outer rim bevel around the cone opening
+            // Thin dark anodized outer rim lip around the cone opening
             drawOval(
-                color = Color(0xFF18191D),
+                color = Color(0xFF141519),
                 topLeft = Offset(cx - rimHalf, rimY - ovalH * 0.5f),
                 size = androidx.compose.ui.geometry.Size(rimHalf * 2f, ovalH),
-                style = Stroke(width = 1.3f * u),
+                style = Stroke(width = 1.2f * u),
             )
         }
     }
@@ -960,23 +908,23 @@ private fun NeonSign() {
             .height(170.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // Discrete matte black physical mounting frame rails behind glass neon letters
+        // Physical mounting frame rails behind glass neon letters — catching localized crimson specular reflections from the tubes!
         Canvas(modifier = Modifier.fillMaxSize()) {
             val u = size.width / 700f
             val left = 72f * u
             val right = size.width - 72f * u
             for (ry in listOf(size.height * 0.36f, size.height * 0.66f)) {
-                // Soft drop shadow of metal support bar on the dark wall
+                // Physical drop shadow of metal bar cast downward onto the lit plaster wall
                 drawRoundRect(
-                    color = Color(0x99000000),
-                    topLeft = Offset(left, ry + 3f * u),
-                    size = androidx.compose.ui.geometry.Size(right - left, 4.5f * u),
+                    color = Color(0xA6000000),
+                    topLeft = Offset(left, ry + 3.4f * u),
+                    size = androidx.compose.ui.geometry.Size(right - left, 4.2f * u),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u),
                 )
-                // Matte gunmetal mounting bar
+                // Base dark gunmetal support rail
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFF26272B), Color(0xFF131417)),
+                        listOf(Color(0xFF28272B), Color(0xFF121215)),
                         startY = ry,
                         endY = ry + 3.8f * u,
                     ),
@@ -984,67 +932,89 @@ private fun NeonSign() {
                     size = androidx.compose.ui.geometry.Size(right - left, 3.8f * u),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u),
                 )
+                // Crimson specular highlight glinting along the metallic rail directly behind the 8 neon letters (x = 92..608)
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        0.06f to Color(0x99B81D13),
+                        0.22f to Color(0xCCEE2D20),
+                        0.50f to Color(0xD9FF3B2B),
+                        0.78f to Color(0xCCEE2D20),
+                        0.94f to Color(0x99B81D13),
+                        1f to Color.Transparent,
+                        startX = left,
+                        endX = right,
+                    ),
+                    topLeft = Offset(left, ry + 0.3f * u),
+                    size = androidx.compose.ui.geometry.Size(right - left, 1.5f * u),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1f * u, 1f * u),
+                )
             }
         }
 
-        // Layer 1: Wide soft crimson atmospheric halo around glass tubes
+        // Physical shadow of the glass neon tubing cast slightly down-right onto the plaster wall behind it
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
             fontSize = fontSizeSp,
             letterSpacing = (-1.5).sp,
-            color = Color(0x38E5281B),
+            color = Color(0x66060202),
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.offset(x = 2.dp, y = 4.dp),
             style = TextStyle(
-                drawStyle = Stroke(width = with(density) { 6.5.dp.toPx() }.coerceAtLeast(3f)),
+                drawStyle = Stroke(width = with(density) { 3.4.dp.toPx() }.coerceAtLeast(2f)),
                 shadow = Shadow(
-                    color = Color(0xCCE5281B),
-                    blurRadius = with(density) { 32.dp.toPx() }.coerceAtLeast(8f),
+                    color = Color(0x73000000),
+                    offset = Offset(0f, with(density) { 3.dp.toPx() }),
+                    blurRadius = with(density) { 5.dp.toPx() }.coerceAtLeast(2f),
                 ),
             ),
         )
 
-        // Layer 2: Physical glass tube body (saturated crimson-red neon gas)
+        // Tight optical glass tube outer glow (strictly hugs each letter stroke — wall illumination is already in the plaster!)
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
             fontSize = fontSizeSp,
             letterSpacing = (-1.5).sp,
-            color = Color(0xFFFF4638),
+            color = Color(0xFFE5281B),
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
-                drawStyle = Stroke(width = with(density) { 2.8.dp.toPx() }.coerceAtLeast(1.8f)),
+                drawStyle = Stroke(width = with(density) { 3.2.dp.toPx() }.coerceAtLeast(2f)),
                 shadow = Shadow(
-                    color = Color(0xFFFF3122),
-                    blurRadius = with(density) { 12.dp.toPx() }.coerceAtLeast(4f),
+                    color = Color(0xD9F0281A),
+                    blurRadius = with(density) { 9.dp.toPx() }.coerceAtLeast(3f),
                 ),
             ),
         )
 
-        // Layer 3: Subtle translucent dark glass interior tint (unlit depth inside letterforms)
+        // Physical glass tube body (vivid crimson neon gas)
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
             fontSize = fontSizeSp,
             letterSpacing = (-1.5).sp,
-            color = Color(0x33660A05),
-            maxLines = 1,
-            softWrap = false,
-        )
-
-        // Layer 4: Crisp incandescent warm-white plasma core inside the glass tube
-        Text(
-            text = "CINEMAPP",
-            fontFamily = ChonburiFont,
-            fontSize = fontSizeSp,
-            letterSpacing = (-1.5).sp,
-            color = Color(0xFFFFE3DC),
+            color = Color(0xFFFF4636),
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
-                drawStyle = Stroke(width = with(density) { 1.05.dp.toPx() }.coerceAtLeast(0.8f)),
+                drawStyle = Stroke(width = with(density) { 2.2.dp.toPx() }.coerceAtLeast(1.5f)),
+            ),
+        )
+
+        // Crisp incandescent warm-white plasma filament inside the center of the glass tube
+        Text(
+            text = "CINEMAPP",
+            fontFamily = ChonburiFont,
+            fontSize = fontSizeSp,
+            letterSpacing = (-1.5).sp,
+            color = Color(0xFFFFEAE3),
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                drawStyle = Stroke(width = with(density) { 0.95.dp.toPx() }.coerceAtLeast(0.75f)),
             ),
         )
     }
@@ -1115,12 +1085,12 @@ private fun WoodenCabinet(
                 )
                 gx += grooveStep
             }
-            // Natural ceiling light attenuation down the cabinet interior
+            // Natural shadow attenuation down the cabinet interior (no milky light wash!)
             drawRect(
                 brush = Brush.verticalGradient(
-                    0f to Color(0x1CFFE2B8),
-                    0.30f to Color(0x08FFE2B8),
-                    1f to Color(0x4D000000),
+                    0f to Color.Transparent,
+                    0.35f to Color(0x1F000000),
+                    1f to Color(0x66000000),
                 ),
             )
         }
@@ -1180,11 +1150,22 @@ private fun WoodenCabinet(
                             .padding(start = 8.dp, bottom = 27.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
+                        var cursorX = 34f // 26u left post + 8u row start padding
                         for (film in shelfRow.films) {
                             val sw = VhsCatalog.spineWidth(film).toFloat()
                             val tl = VhsCatalog.tiltOf(film)
                             val leftMargin = if (tl != null && tl.angleDeg < 0f) tl.extraWidth else 0f
                             val rightMargin = 1.6f + (if (tl != null && tl.angleDeg > 0f) tl.extraWidth else 0f)
+                            val tapeCenterX = cursorX + leftMargin + sw * 0.5f
+                            cursorX += leftMargin + sw + rightMargin
+
+                            // Compute real horizontal proximity to the 3 overhead ceiling lamps (135, 350, 565)
+                            var lampPool = 0f
+                            for (lamp in LAMPS) {
+                                val dx = tapeCenterX - lamp.xUnits
+                                lampPool += 1f / (1f + (dx * dx) / 14000f)
+                            }
+                            val localExposure = (rowLightFactor * (0.76f + lampPool * 0.30f)).coerceIn(0.48f, 1.24f)
 
                             val matches = if (hasSearch) viewModel.matchesSearch(film, searchQuery) else true
                             val dimAlpha = if (matches) 1f else 0.16f
@@ -1197,7 +1178,7 @@ private fun WoodenCabinet(
                                     rightMarginUnits = rightMargin,
                                     tiltAngle = tl?.angleDeg ?: 0f,
                                     dimAlpha = dimAlpha,
-                                    rowLightFactor = rowLightFactor,
+                                    localExposure = localExposure,
                                     showFiveStar = showFiveStar,
                                     spineVersion = spineVersion,
                                     viewModel = viewModel,
@@ -1228,15 +1209,29 @@ private fun WoodenCabinet(
             isLeft = false,
         )
 
-        // Shelf Planks + Labels drawn over the posts
+        // Shelf Planks + Labels drawn over the posts (exposure per row attenuated with ColorMatrix, zero milky fog!)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 28.dp),
         ) {
             rows.forEachIndexed { rowIdx, shelfRow ->
-                val rowLightFactor = (1f - rowIdx * 0.24f).coerceIn(0.28f, 1f)
-                val topSpecularAlpha = (0.34f * rowLightFactor).coerceIn(0.08f, 0.34f)
+                val rowLightFactor = (1f - rowIdx * 0.18f).coerceIn(0.46f, 1f)
+                val plankColorFilter = remember(rowLightFactor) {
+                    val rScale = (0.72f + 0.34f * rowLightFactor)
+                    val gScale = (0.70f + 0.31f * rowLightFactor)
+                    val bScale = (0.68f + 0.27f * rowLightFactor)
+                    ColorFilter.colorMatrix(
+                        ColorMatrix(
+                            floatArrayOf(
+                                rScale, 0f, 0f, 0f, 0f,
+                                0f, gScale, 0f, 0f, 0f,
+                                0f, 0f, bScale, 0f, 0f,
+                                0f, 0f, 0f, 1f, 0f,
+                            )
+                        )
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1254,46 +1249,31 @@ private fun WoodenCabinet(
                                 bitmap = wpImg,
                                 contentDescription = null,
                                 contentScale = ContentScale.FillBounds,
+                                colorFilter = plankColorFilter,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
                             Box(Modifier.fillMaxSize().background(Color(0xFF342319)))
                         }
-                        // Aged solid wood 3D plank bevel + subtle localized ceiling-lamp reflections + mortise join shadows at side posts
+                        // Physical underside shadow + woodworking joinery seams at side posts (NO milky white/cream overlay!)
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val u = size.width / 700f
-                            // Crisp worn top lip catching overhead ceiling light + dark underside bevel
+                            // Crisp 1px specular oil glint right along the very top edge + natural dark underside shadow
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    0f to Color(0xFFFFE2B5).copy(alpha = topSpecularAlpha),
-                                    0.12f to Color(0x22FFD79E),
-                                    0.26f to Color.Transparent,
-                                    0.72f to Color(0x3D000000),
-                                    0.90f to Color(0x78000000),
-                                    1f to Color(0xB8000000),
+                                    0f to Color(0xFFFFE5BD).copy(alpha = (0.18f * rowLightFactor).coerceIn(0.05f, 0.18f)),
+                                    0.06f to Color.Transparent,
+                                    0.74f to Color.Transparent,
+                                    0.90f to Color(0x66000000),
+                                    1f to Color(0xAD000000),
                                 ),
                             )
-                            // Subtle warm surface pools along the top edge directly beneath the 3 ceiling lamps (surface reflection, not air rays!)
-                            for (lamp in LAMPS) {
-                                val lx = lamp.xUnits * u
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        0f to Color(0xFFFFE8C2).copy(alpha = (0.20f * rowLightFactor).coerceIn(0.04f, 0.20f)),
-                                        0.55f to Color(0xFFFFDCA6).copy(alpha = (0.07f * rowLightFactor).coerceIn(0.01f, 0.07f)),
-                                        1f to Color.Transparent,
-                                        center = Offset(lx, 1.5f * u),
-                                        radius = 125f * u,
-                                    ),
-                                    blendMode = BlendMode.Screen,
-                                )
-                            }
-                            // Physical woodworking joinery seams & aged corner shadows where plank meets the 26u left/right vertical posts
                             val postW = 26f * u
                             val seamW = (1.3f * u).coerceAtLeast(1f)
                             drawRect(
                                 brush = Brush.horizontalGradient(
                                     0f to Color(0x78000000),
-                                    0.75f to Color(0x38000000),
+                                    0.75f to Color(0x34000000),
                                     1f to Color.Transparent,
                                     startX = 0f,
                                     endX = postW + 14f * u,
@@ -1304,7 +1284,7 @@ private fun WoodenCabinet(
                             drawRect(
                                 brush = Brush.horizontalGradient(
                                     0f to Color.Transparent,
-                                    0.25f to Color(0x38000000),
+                                    0.25f to Color(0x34000000),
                                     1f to Color(0x78000000),
                                     startX = size.width - postW - 14f * u,
                                     endX = size.width,
@@ -1312,7 +1292,6 @@ private fun WoodenCabinet(
                                 topLeft = Offset(size.width - postW - 14f * u, 0f),
                                 size = androidx.compose.ui.geometry.Size(postW + 14f * u, size.height),
                             )
-                            // Thin dark joinery seam lines at x = 26u and x = 674u
                             drawRect(
                                 color = Color(0x88080402),
                                 topLeft = Offset(postW - seamW * 0.5f, 0f),
@@ -1349,7 +1328,7 @@ private fun WoodenCabinet(
             }
         }
 
-        // Top Wooden Crown Rail (.rail) catching both ceiling warm light and crimson neon rim
+        // Top Wooden Crown Rail (.rail) — warm lamp + crimson neon illumination is physically baked into wtImg's wood fibers!
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -1369,40 +1348,20 @@ private fun WoodenCabinet(
             }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val u = size.width / 700f
+                // Only physical underside shadow + carved moulding groove (zero milky Screen fog!)
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0f to Color(0x54FFDFB8),
-                        0.13f to Color(0x1EFF4A3A),
-                        0.32f to Color.Transparent,
-                        0.74f to Color(0x42000000),
-                        1f to Color(0xAD000000),
+                        0f to Color.Transparent,
+                        0.72f to Color.Transparent,
+                        0.88f to Color(0x52000000),
+                        1f to Color(0xA8000000),
                     ),
                 )
-                // Warm overhead lamp reflections on the top crown wood surface
-                for (lamp in LAMPS) {
-                    val lx = lamp.xUnits * u
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0f to Color(0x38FFE8C2),
-                            0.55f to Color(0x12FFDCA6),
-                            1f to Color.Transparent,
-                            center = Offset(lx, 2f * u),
-                            radius = 135f * u,
-                        ),
-                        blendMode = BlendMode.Screen,
-                    )
-                }
-                // Aged recessed trim groove along middle of top crown moulding
                 val grooveY = size.height * 0.54f
                 drawRect(
-                    color = Color(0x66070301),
+                    color = Color(0x6E070301),
                     topLeft = Offset(8f * u, grooveY),
                     size = androidx.compose.ui.geometry.Size(size.width - 16f * u, (1.4f * u).coerceAtLeast(1f)),
-                )
-                drawRect(
-                    color = Color(0x24FFE0B5),
-                    topLeft = Offset(8f * u, grooveY + (1.4f * u).coerceAtLeast(1f)),
-                    size = androidx.compose.ui.geometry.Size(size.width - 16f * u, (0.9f * u).coerceAtLeast(0.7f)),
                 )
             }
         }
@@ -1469,8 +1428,20 @@ private fun WoodPost(modifier: Modifier, woodBmp: ImageBitmap?, isLeft: Boolean)
 
 @Composable
 private fun CabinetBase(wood: WoodTextures?) {
-    val wtImg = remember(wood) { wood?.wt?.takeIf { !it.isRecycled }?.asImageBitmap() }
+    val wpImg = remember(wood) { wood?.wp?.takeIf { !it.isRecycled }?.asImageBitmap() }
     val wpoImg = remember(wood) { wood?.wpo?.takeIf { !it.isRecycled }?.asImageBitmap() }
+    val baseFilter = remember {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.76f, 0f, 0f, 0f, 0f,
+                    0f, 0.74f, 0f, 0f, 0f,
+                    0f, 0f, 0.72f, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1483,8 +1454,14 @@ private fun CabinetBase(wood: WoodTextures?) {
                 .height(26.dp)
                 .shadow(12.dp),
         ) {
-            if (wtImg != null) {
-                Image(bitmap = wtImg, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+            if (wpImg != null) {
+                Image(
+                    bitmap = wpImg,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    colorFilter = baseFilter,
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 Box(Modifier.fillMaxSize().background(Color(0xFF4A2F1C)))
             }
@@ -1493,9 +1470,8 @@ private fun CabinetBase(wood: WoodTextures?) {
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color(0x4DFFD7A0),
-                            0.20f to Color.Transparent,
-                            0.70f to Color.Transparent,
+                            0f to Color.Transparent,
+                            0.65f to Color.Transparent,
                             1f to Color(0x99000000),
                         )
                     ),
@@ -1535,7 +1511,7 @@ private fun VhsTapeItem(
     rightMarginUnits: Float,
     tiltAngle: Float,
     dimAlpha: Float,
-    rowLightFactor: Float,
+    localExposure: Float,
     showFiveStar: Boolean,
     spineVersion: Int,
     viewModel: CinemAppViewModel,
@@ -1554,6 +1530,23 @@ private fun VhsTapeItem(
     }
     val safeBmp = spineBmp?.takeIf { !it.isRecycled }
     val imageBitmap = remember(safeBmp) { safeBmp?.asImageBitmap() }
+
+    // Multiply actual VHS spine artwork exposure by local lamp illumination (brightens colors & paper without washing out blacks!)
+    val spineExposureFilter = remember(localExposure) {
+        val rGain = (localExposure * 1.03f).coerceIn(0.60f, 1.26f)
+        val gGain = (localExposure * 0.99f).coerceIn(0.58f, 1.20f)
+        val bGain = (localExposure * 0.93f).coerceIn(0.55f, 1.12f)
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    rGain, 0f, 0f, 0f, 0f,
+                    0f, gGain, 0f, 0f, 0f,
+                    0f, 0f, bGain, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -1580,6 +1573,7 @@ private fun VhsTapeItem(
                 bitmap = imageBitmap,
                 contentDescription = film.title,
                 contentScale = ContentScale.FillBounds,
+                colorFilter = spineExposureFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -1610,20 +1604,17 @@ private fun VhsTapeItem(
                 )
             }
         }
-        // Physical ceiling-light interaction on the VHS spine:
-        // Top ~8% tucked under the shadow of the shelf overhang above, upper-front face catching angled ceiling lamp light,
-        // and subtle contact occlusion where the cassette meets the wooden shelf below.
-        val grazeAlpha = (0.14f * rowLightFactor).coerceIn(0.03f, 0.14f)
+        // Pure physical shadow occlusion ONLY (zero white/cream fog overlay!):
+        // Top ~10% sits in the shadow cast by the wooden shelf overhang above, and bottom 6% has contact AO on the plank.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0x47000000),
-                        0.09f to Color(0x12000000),
-                        0.22f to Color(0xFFFFE6C2).copy(alpha = grazeAlpha),
-                        0.56f to Color.Transparent,
-                        0.92f to Color(0x1A000000),
+                        0f to Color(0x54000000),
+                        0.11f to Color(0x18000000),
+                        0.24f to Color.Transparent,
+                        0.92f to Color.Transparent,
                         1f to Color(0x4D000000),
                     )
                 ),
