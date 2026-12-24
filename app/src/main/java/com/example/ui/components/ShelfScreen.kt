@@ -310,6 +310,33 @@ fun ShelfScreen(
                             translationY = clY
                         },
                 ) {
+                    // Background plaster wall softly washed by the 3 ceiling lamps (NO visible rays/cones in the air!)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(520.dp),
+                    ) {
+                        val u = size.width / 700f
+                        for (lamp in LAMPS) {
+                            val cx = lamp.xUnits * u
+                            val rimY = (lamp.cordUnits + lamp.shadeHeightUnits) * u
+                            // Wide, ultra-smooth inverse-square warm light pool on the wall behind the sign & top crown
+                            drawOval(
+                                brush = Brush.radialGradient(
+                                    0f to Color(0x1FFFE5BA),
+                                    0.36f to Color(0x0FFFDDA8),
+                                    0.72f to Color(0x05FFD494),
+                                    1f to Color.Transparent,
+                                    center = Offset(cx, rimY + 135f * u),
+                                    radius = 270f * u,
+                                ),
+                                topLeft = Offset(cx - 250f * u, rimY - 20f * u),
+                                size = androidx.compose.ui.geometry.Size(500f * u, 370f * u),
+                                blendMode = BlendMode.Screen,
+                            )
+                        }
+                    }
+
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Ceiling space above Neon Sign (250dp)
                         Spacer(modifier = Modifier.fillMaxWidth().height(250.dp))
@@ -766,73 +793,25 @@ private fun HangingLamps() {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(1060.dp),
+            .height(270.dp),
     ) {
         val u = size.width / 700f
 
-        // 1. Soft volumetric light cones + ambient wall wash (drawn with Screen blend so light adds naturally)
+        // 1. Only a subtle, physically realistic optical halo right around the recessed warm emitter (NO visible rays/cones in the air!)
         for (lamp in LAMPS) {
             val cx = lamp.xUnits * u
             val rimY = (lamp.cordUnits + lamp.shadeHeightUnits) * u
-            val halfRim = (lamp.shadeWidthUnits * 0.46f) * u
-            val coneBottomY = 1020f * u
-            val halfSpreadBottom = 285f * u
-
-            // Wide soft feathered outer light cone
-            val outerCone = Path().apply {
-                moveTo(cx - halfRim, rimY)
-                lineTo(cx + halfRim, rimY)
-                lineTo(cx + halfSpreadBottom, coneBottomY)
-                lineTo(cx - halfSpreadBottom, coneBottomY)
-                close()
-            }
-            drawPath(
-                path = outerCone,
-                brush = Brush.verticalGradient(
-                    0f to Color(0x26FFE6BD),
-                    0.18f to Color(0x16FFE0B0),
-                    0.46f to Color(0x09FFDAA4),
-                    0.78f to Color(0x03FFD498),
-                    1f to Color.Transparent,
-                    startY = rimY,
-                    endY = coneBottomY,
-                ),
-                blendMode = BlendMode.Screen,
-            )
-
-            // Focused inner core beam right below shade opening
-            val innerCone = Path().apply {
-                moveTo(cx - halfRim * 0.72f, rimY)
-                lineTo(cx + halfRim * 0.72f, rimY)
-                lineTo(cx + halfSpreadBottom * 0.56f, rimY + 520f * u)
-                lineTo(cx - halfSpreadBottom * 0.56f, rimY + 520f * u)
-                close()
-            }
-            drawPath(
-                path = innerCone,
-                brush = Brush.verticalGradient(
-                    0f to Color(0x2EFFF0D4),
-                    0.30f to Color(0x12FFE5B8),
-                    0.70f to Color(0x04FFDC9E),
-                    1f to Color.Transparent,
-                    startY = rimY,
-                    endY = rimY + 520f * u,
-                ),
-                blendMode = BlendMode.Screen,
-            )
-
-            // Soft inverse-square warm bloom immediately under the brass reflector opening
-            drawCircle(
+            drawOval(
                 brush = Brush.radialGradient(
-                    0f to Color(0x52FFF2D6),
-                    0.32f to Color(0x1FFFE3B3),
-                    0.72f to Color(0x07FFD99E),
+                    0f to Color(0x38FFF1D4),
+                    0.38f to Color(0x14FFE3B3),
+                    0.75f to Color(0x04FFD99E),
                     1f to Color.Transparent,
-                    center = Offset(cx, rimY + 18f * u),
-                    radius = 135f * u,
+                    center = Offset(cx, rimY + 6f * u),
+                    radius = 74f * u,
                 ),
-                center = Offset(cx, rimY + 18f * u),
-                radius = 135f * u,
+                topLeft = Offset(cx - 74f * u, rimY - 40f * u),
+                size = androidx.compose.ui.geometry.Size(148f * u, 98f * u),
                 blendMode = BlendMode.Screen,
             )
         }
@@ -1119,23 +1098,29 @@ private fun WoodenCabinet(
                     ty += tilePx
                 }
             }
-            val grooveStep = with(density) { 140.dp.toPx() }
-            val grooveW = with(density) { 1.2.dp.toPx() }.coerceAtLeast(0.8f)
+            val grooveStep = with(density) { 116.dp.toPx() }
+            val grooveW = with(density) { 1.8.dp.toPx() }.coerceAtLeast(1.1f)
             var gx = grooveStep
             while (gx < size.width - 20f) {
+                // Dark aged tongue-and-groove shadow seam + faint worn wood edge highlight next to it
                 drawRect(
-                    color = Color(0x70000000),
+                    color = Color(0x9E050302),
                     topLeft = Offset(gx, 0f),
                     size = androidx.compose.ui.geometry.Size(grooveW, size.height),
+                )
+                drawRect(
+                    color = Color(0x1FFFD8A8),
+                    topLeft = Offset(gx + grooveW, 0f),
+                    size = androidx.compose.ui.geometry.Size(grooveW * 0.65f, size.height),
                 )
                 gx += grooveStep
             }
             // Natural ceiling light attenuation down the cabinet interior
             drawRect(
                 brush = Brush.verticalGradient(
-                    0f to Color(0x14FFE2B8),
-                    0.32f to Color(0x05FFE2B8),
-                    1f to Color(0x40000000),
+                    0f to Color(0x1CFFE2B8),
+                    0.30f to Color(0x08FFE2B8),
+                    1f to Color(0x4D000000),
                 ),
             )
         }
@@ -1274,20 +1259,71 @@ private fun WoodenCabinet(
                         } else {
                             Box(Modifier.fillMaxSize().background(Color(0xFF342319)))
                         }
-                        // Realistic satin bevel lighting: crisp top lip catching ceiling lamps, dark underside
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color(0xFFFFE4BE).copy(alpha = topSpecularAlpha),
-                                        0.09f to Color(0x18FFE0B2),
-                                        0.24f to Color.Transparent,
-                                        0.76f to Color(0x33000000),
-                                        1f to Color(0x9E000000),
-                                    )
+                        // Aged solid wood 3D plank bevel + subtle localized ceiling-lamp reflections + mortise join shadows at side posts
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val u = size.width / 700f
+                            // Crisp worn top lip catching overhead ceiling light + dark underside bevel
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color(0xFFFFE2B5).copy(alpha = topSpecularAlpha),
+                                    0.12f to Color(0x22FFD79E),
+                                    0.26f to Color.Transparent,
+                                    0.72f to Color(0x3D000000),
+                                    0.90f to Color(0x78000000),
+                                    1f to Color(0xB8000000),
                                 ),
-                        )
+                            )
+                            // Subtle warm surface pools along the top edge directly beneath the 3 ceiling lamps (surface reflection, not air rays!)
+                            for (lamp in LAMPS) {
+                                val lx = lamp.xUnits * u
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        0f to Color(0xFFFFE8C2).copy(alpha = (0.20f * rowLightFactor).coerceIn(0.04f, 0.20f)),
+                                        0.55f to Color(0xFFFFDCA6).copy(alpha = (0.07f * rowLightFactor).coerceIn(0.01f, 0.07f)),
+                                        1f to Color.Transparent,
+                                        center = Offset(lx, 1.5f * u),
+                                        radius = 125f * u,
+                                    ),
+                                    blendMode = BlendMode.Screen,
+                                )
+                            }
+                            // Physical woodworking joinery seams & aged corner shadows where plank meets the 26u left/right vertical posts
+                            val postW = 26f * u
+                            val seamW = (1.3f * u).coerceAtLeast(1f)
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to Color(0x78000000),
+                                    0.75f to Color(0x38000000),
+                                    1f to Color.Transparent,
+                                    startX = 0f,
+                                    endX = postW + 14f * u,
+                                ),
+                                topLeft = Offset.Zero,
+                                size = androidx.compose.ui.geometry.Size(postW + 14f * u, size.height),
+                            )
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to Color.Transparent,
+                                    0.25f to Color(0x38000000),
+                                    1f to Color(0x78000000),
+                                    startX = size.width - postW - 14f * u,
+                                    endX = size.width,
+                                ),
+                                topLeft = Offset(size.width - postW - 14f * u, 0f),
+                                size = androidx.compose.ui.geometry.Size(postW + 14f * u, size.height),
+                            )
+                            // Thin dark joinery seam lines at x = 26u and x = 674u
+                            drawRect(
+                                color = Color(0x88080402),
+                                topLeft = Offset(postW - seamW * 0.5f, 0f),
+                                size = androidx.compose.ui.geometry.Size(seamW, size.height),
+                            )
+                            drawRect(
+                                color = Color(0x88080402),
+                                topLeft = Offset(size.width - postW - seamW * 0.5f, 0f),
+                                size = androidx.compose.ui.geometry.Size(seamW, size.height),
+                            )
+                        }
                         // Minimalist brushed anodized videoclub section plaque
                         Box(
                             modifier = Modifier
@@ -1331,19 +1367,44 @@ private fun WoodenCabinet(
             } else {
                 Box(Modifier.fillMaxSize().background(Color(0xFF342319)))
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color(0x4DFFDFB8),
-                            0.12f to Color(0x18FF4A3A),
-                            0.30f to Color.Transparent,
-                            0.78f to Color(0x38000000),
-                            1f to Color(0x99000000),
-                        )
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val u = size.width / 700f
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color(0x54FFDFB8),
+                        0.13f to Color(0x1EFF4A3A),
+                        0.32f to Color.Transparent,
+                        0.74f to Color(0x42000000),
+                        1f to Color(0xAD000000),
                     ),
-            )
+                )
+                // Warm overhead lamp reflections on the top crown wood surface
+                for (lamp in LAMPS) {
+                    val lx = lamp.xUnits * u
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0f to Color(0x38FFE8C2),
+                            0.55f to Color(0x12FFDCA6),
+                            1f to Color.Transparent,
+                            center = Offset(lx, 2f * u),
+                            radius = 135f * u,
+                        ),
+                        blendMode = BlendMode.Screen,
+                    )
+                }
+                // Aged recessed trim groove along middle of top crown moulding
+                val grooveY = size.height * 0.54f
+                drawRect(
+                    color = Color(0x66070301),
+                    topLeft = Offset(8f * u, grooveY),
+                    size = androidx.compose.ui.geometry.Size(size.width - 16f * u, (1.4f * u).coerceAtLeast(1f)),
+                )
+                drawRect(
+                    color = Color(0x24FFE0B5),
+                    topLeft = Offset(8f * u, grooveY + (1.4f * u).coerceAtLeast(1f)),
+                    size = androidx.compose.ui.geometry.Size(size.width - 16f * u, (0.9f * u).coerceAtLeast(0.7f)),
+                )
+            }
         }
 
         // Empty hint
@@ -1384,17 +1445,21 @@ private fun WoodPost(modifier: Modifier, woodBmp: ImageBitmap?, isLeft: Boolean)
                 .background(
                     if (isLeft) {
                         Brush.horizontalGradient(
-                            0f to Color(0x47FFD7A0),
-                            0.22f to Color.Transparent,
-                            0.72f to Color.Transparent,
-                            1f to Color(0x8C000000),
+                            0f to Color(0x42000000),
+                            0.10f to Color(0x42FFD7A0),
+                            0.30f to Color.Transparent,
+                            0.68f to Color.Transparent,
+                            0.92f to Color(0x78000000),
+                            1f to Color(0xBA000000),
                         )
                     } else {
                         Brush.horizontalGradient(
-                            0f to Color(0x8C000000),
-                            0.28f to Color.Transparent,
-                            0.78f to Color.Transparent,
-                            1f to Color(0x33FFD7A0),
+                            0f to Color(0xBA000000),
+                            0.08f to Color(0x78000000),
+                            0.32f to Color.Transparent,
+                            0.70f to Color.Transparent,
+                            0.90f to Color(0x36FFD7A0),
+                            1f to Color(0x42000000),
                         )
                     }
                 ),

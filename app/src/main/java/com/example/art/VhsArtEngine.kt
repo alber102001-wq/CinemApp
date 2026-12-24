@@ -177,16 +177,16 @@ class VhsArtEngine(
             return@withContext WoodTextures(cachedWp, cachedWt, cachedWpo, cachedWk)
         }
 
-        val wp = cachedWp ?: generateWoodTexture(1200, 46, vertical = false, seed = 3, dark = 0.86f, nails = false).also {
+        val wp = cachedWp ?: generateWoodTexture(1200, 46, vertical = false, seed = 3, dark = 0.90f, nails = false).also {
             storage.saveCachedBitmap(fWp, it, Bitmap.CompressFormat.JPEG, 92)
         }
-        val wt = cachedWt ?: generateWoodTexture(1200, 52, vertical = false, seed = 5, dark = 0.88f, nails = false).also {
+        val wt = cachedWt ?: generateWoodTexture(1200, 52, vertical = false, seed = 5, dark = 0.92f, nails = false).also {
             storage.saveCachedBitmap(fWt, it, Bitmap.CompressFormat.JPEG, 92)
         }
-        val wpo = cachedWpo ?: generateWoodTexture(52, 900, vertical = true, seed = 7, dark = 0.82f, nails = false).also {
+        val wpo = cachedWpo ?: generateWoodTexture(52, 900, vertical = true, seed = 7, dark = 0.86f, nails = false).also {
             storage.saveCachedBitmap(fWpo, it, Bitmap.CompressFormat.JPEG, 92)
         }
-        val wk = cachedWk ?: generateWoodTexture(360, 360, vertical = true, seed = 9, dark = 0.26f, nails = false).also {
+        val wk = cachedWk ?: generateWoodTexture(360, 360, vertical = true, seed = 9, dark = 0.34f, nails = false).also {
             storage.saveCachedBitmap(fWk, it, Bitmap.CompressFormat.JPEG, 92)
         }
         WoodTextures(wp, wt, wpo, wk)
@@ -242,21 +242,78 @@ class VhsArtEngine(
         val r = VhsCatalog.rng((seed * 977 + 13).toLong())
         val seedF = seed.toFloat()
 
+        val L = if (vertical) h.toFloat() else w.toFloat()
+        val T = if (vertical) w.toFloat() else h.toFloat()
+
+        // Generate 1–3 organic knots along long planks/posts so wood grain physically bends around them
+        data class Knot(val ku: Float, val kv: Float, val ru: Float, val rv: Float, val strength: Float)
+        val knotCount = when {
+            L >= 700f -> 2 + (r() * 2f).toInt()
+            L >= 300f -> 1 + (r() * 1.6f).toInt()
+            else -> 0
+        }
+        val knots = buildList {
+            for (k in 0 until knotCount) {
+                val seg = L / knotCount.coerceAtLeast(1)
+                val ku = seg * (k + 0.18f + r() * 0.64f)
+                val kv = T * (0.18f + r() * 0.64f)
+                val baseR = (T * (0.20f + r() * 0.22f)).coerceIn(7f, 22f)
+                add(Knot(ku, kv, baseR * (2.2f + r() * 1.2f), baseR, 0.7f + r() * 0.5f))
+            }
+        }
+
         for (py in 0 until h) {
             for (px in 0 until w) {
                 val u = if (vertical) py.toFloat() else px.toFloat()
                 val v = if (vertical) px.toFloat() else py.toFloat()
-                // Smooth architectural walnut grain: long organic cathedral waves, fine pores, satin tone
-                val warp = fbm(u * 0.0028f + seedF, v * 0.018f + seedF, 4) * 5.2f
-                val cathedral = sin(v * 0.11f + warp * 2.4f + seedF * 7f) * 0.5f + 0.5f
-                val streak = fbm(u * 0.011f + seedF * 3f, v * 0.75f, 3)
-                val micro = vnz(u * 0.24f, v * 1.6f)
-                val pores = if (vnz(u * 0.95f, v * 0.45f) > 0.89f) 1f else 0f
-                val t = 0.26f + 0.34f * cathedral + 0.28f * streak + 0.12f * micro - pores * 0.09f
-                val toneVar = fbm(u * 0.004f + seedF * 5f, v * 0.009f + seedF, 3)
-                val cr = 46f + t * 88f + toneVar * 12f
-                val cg = 29f + t * 57f + toneVar * 8f
-                val cb = 19f + t * 37f + toneVar * 5f
+
+                // Displace transverse grain coordinate around physical wood knots + darken knot heartwood
+                var knotPush = 0f
+                var knotDark = 0f
+                for (kn in knots) {
+                    val du = (u - kn.ku) / kn.ru
+                    val dv = (v - kn.kv) / kn.rv
+                    val d2 = du * du + dv * dv
+                    if (d2 < 9f) {
+                        val falloff = kotlin.math.exp((-d2 * 0.75f).toDouble()).toFloat()
+                        knotPush += (if (dv >= 0f) 1f else -1f) * falloff * kn.rv * 0.65f * kn.strength
+                        if (d2 < 1.35f) {
+                            val core = (1f - d2 / 1.35f).coerceIn(0f, 1f)
+                            val ringWave = sin(kotlin.math.sqrt(d2) * 14f) * 0.12f
+                            knotDark = max(knotDark, (core * core * 0.72f + ringWave * core).coerceIn(0f, 0.78f))
+                        }
+                    }
+                }
+
+                val vw = v + knotPush
+                // Realistic aged solid walnut/oak grain: sharper asymmetric annual growth rings + deep open pores
+                val warp = fbm(u * 0.0034f + seedF, vw * 0.022f + seedF, 4) * 6.4f
+                val rawRing = sin(vw * 0.165f + warp * 2.7f + seedF * 7f) * 0.5f + 0.5f
+                // Asymmetric ring profile: wide warm earlywood bands & crisp dark latewood lines
+                val ring = rawRing.pow(0.62f)
+                val latewoodVein = (1f - rawRing).pow(4.2f)
+                val streak = fbm(u * 0.015f + seedF * 3f, vw * 0.92f, 4)
+                val fineFiber = vnz(u * 0.30f, vw * 2.2f)
+                val poreNoise = vnz(u * 0.85f + seedF * 11f, vw * 1.35f)
+                val deepPore = if (poreNoise > 0.84f) ((poreNoise - 0.84f) / 0.16f) else 0f
+
+                // Subtle aged patina: darker oil/dust accumulation toward board edges, slightly worn lighter center
+                val edgeNorm = abs((v / T.coerceAtLeast(1f)) - 0.5f) * 2f
+                val wornCenter = (1f - edgeNorm * edgeNorm) * 0.11f
+                val ageMottle = fbm(u * 0.007f + seedF * 9f, v * 0.035f + seedF * 2f, 3)
+
+                var t = 0.18f +
+                    0.42f * ring +
+                    0.26f * streak +
+                    0.12f * fineFiber +
+                    wornCenter -
+                    0.26f * latewoodVein -
+                    0.18f * deepPore
+                t = (t * (1f - knotDark * 0.72f)).coerceIn(0.02f, 1.05f)
+
+                val cr = 34f + t * 114f + (ageMottle - 0.5f) * 24f - knotDark * 22f
+                val cg = 20f + t * 73f + (ageMottle - 0.5f) * 15f - knotDark * 15f
+                val cb = 12f + t * 44f + (ageMottle - 0.5f) * 9f - knotDark * 10f
                 val ri = (cr * dark).roundToInt().coerceIn(0, 255)
                 val gi = (cg * dark).roundToInt().coerceIn(0, 255)
                 val bi = (cb * dark).roundToInt().coerceIn(0, 255)
@@ -266,43 +323,74 @@ class VhsArtEngine(
         bmp.setPixels(pixels, 0, w, 0, 0, w, h)
 
         val x = Canvas(bmp)
-        val L = if (vertical) h.toFloat() else w.toFloat()
-        val T = if (vertical) w.toFloat() else h.toFloat()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.strokeCap = Paint.Cap.ROUND
 
-        // Delicate satin wood fibers (subtle micro-grain, no harsh cracks or knots)
+        // 1. Deep open wood grain pores & dark aged vessels along the board
         paint.style = Paint.Style.STROKE
-        for (i in 0 until (L / 9f).toInt()) {
+        for (i in 0 until (L / 4.5f).toInt()) {
             val a = r() * L
             val b = r() * T
-            val l = 10f + r() * 44f
-            val drift = (r() - 0.5f) * 1.4f
+            val l = 8f + r() * 56f
+            val drift = (r() - 0.5f) * 1.8f
             val x1 = if (vertical) b else a
             val y1 = if (vertical) a else b
             val x2 = if (vertical) b + drift else a + l
             val y2 = if (vertical) a + l else b + drift
-            paint.color = if (r() < 0.48f) {
-                Color.argb(((0.04f + r() * 0.07f) * 255).toInt(), 220, 185, 145)
+            paint.color = if (r() < 0.36f) {
+                // Warm worn wood fiber highlight
+                Color.argb(((0.06f + r() * 0.11f) * 255).toInt(), 232, 192, 142)
             } else {
-                Color.argb(((0.06f + r() * 0.11f) * 255).toInt(), 12, 6, 3)
+                // Dark aged pore / grain vessel
+                Color.argb(((0.10f + r() * 0.18f) * 255).toInt(), 14, 7, 3)
             }
-            paint.strokeWidth = 0.45f + r() * 0.6f
+            paint.strokeWidth = 0.5f + r() * 0.85f
             x.drawLine(x1, y1, x2, y2, paint)
         }
 
-        // Soft organic tonal variation (satin oil finish depth)
+        // 2. Subtle vintage videoclub wear marks: faint cassette slide scuffs, tiny nicks & hairline age checks
+        val scuffCount = max(3, (L / 75f).toInt())
+        for (i in 0 until scuffCount) {
+            val posAlong = r() * L
+            val posAcross = r() * T
+            if (r() < 0.55f) {
+                // Transverse cassette-sliding wear mark (slightly lighter worn varnish)
+                val span = T * (0.25f + r() * 0.55f)
+                val startT = (posAcross - span * 0.5f).coerceAtLeast(1f)
+                val endT = (posAcross + span * 0.5f).coerceAtMost(T - 1f)
+                val wobble = (r() - 0.5f) * 2.5f
+                paint.color = Color.argb(((0.05f + r() * 0.08f) * 255).toInt(), 238, 204, 160)
+                paint.strokeWidth = 0.6f + r() * 1.1f
+                if (vertical) {
+                    x.drawLine(startT, posAlong, endT, posAlong + wobble, paint)
+                } else {
+                    x.drawLine(posAlong, startT, posAlong + wobble, endT, paint)
+                }
+            } else {
+                // Hairline aged wood check / dark scratch
+                val len = 14f + r() * 38f
+                paint.color = Color.argb(((0.14f + r() * 0.16f) * 255).toInt(), 10, 5, 2)
+                paint.strokeWidth = 0.55f + r() * 0.65f
+                if (vertical) {
+                    x.drawLine(posAcross, posAlong, posAcross + (r() - 0.5f) * 1.6f, posAlong + len, paint)
+                } else {
+                    x.drawLine(posAlong, posAcross, posAlong + len, posAcross + (r() - 0.5f) * 1.6f, paint)
+                }
+            }
+        }
+
+        // 3. Aged patina & uneven oil darkening pockets (MULTIPLY)
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
-        for (i in 0 until max(2, (L / 280f).toInt())) {
+        for (i in 0 until max(3, (L / 180f).toInt())) {
             val sx = r() * w
             val sy = r() * h
-            val rad = 36f + r() * 90f
-            val alpha = 0.08f + r() * 0.10f
+            val rad = 32f + r() * 110f
+            val alpha = 0.11f + r() * 0.14f
             paint.shader = RadialGradient(
                 sx, sy, rad,
-                mulWhiteColor(48, 30, 18, alpha),
+                mulWhiteColor(38, 22, 12, alpha),
                 Color.WHITE,
                 Shader.TileMode.CLAMP,
             )
