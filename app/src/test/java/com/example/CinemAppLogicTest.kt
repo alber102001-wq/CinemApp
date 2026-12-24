@@ -92,19 +92,26 @@ class CinemAppLogicTest {
         assertEquals(360, wood.wk.width)
         assertEquals(360, wood.wk.height)
 
-        fun avgRgb(bmp: Bitmap): Triple<Float, Float, Float> {
+        fun avgRgb(bmp: Bitmap, requireAllOpaque: Boolean = true): Triple<Float, Float, Float> {
             val px = IntArray(bmp.width * bmp.height)
             bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
             var sr = 0L
             var sg = 0L
             var sb = 0L
+            var count = 0
             for (c in px) {
-                assertEquals(255, Color.alpha(c))
-                sr += Color.red(c)
-                sg += Color.green(c)
-                sb += Color.blue(c)
+                val a = Color.alpha(c)
+                if (requireAllOpaque) {
+                    assertEquals(255, a)
+                }
+                if (a > 0) {
+                    sr += Color.red(c)
+                    sg += Color.green(c)
+                    sb += Color.blue(c)
+                    count++
+                }
             }
-            val n = px.size.toFloat()
+            val n = count.coerceAtLeast(1).toFloat()
             return Triple(sr / n, sg / n, sb / n)
         }
 
@@ -150,28 +157,34 @@ class CinemAppLogicTest {
         assertEquals(900, spineRes.bitmap.height)
         assertTrue(storage.spineCacheFile(film).exists())
 
-        // Verify spine pixels are opaque & NOT washed out into uniform gray static
+        // Verify spine interior pixels are 100% opaque while outer rounded/bowed slipcase corners have real alpha shaping
         val spinePx = IntArray(spineRes.bitmap.width * spineRes.bitmap.height)
-        spineRes.bitmap.getPixels(spinePx, 0, spineRes.bitmap.width, 0, 0, spineRes.bitmap.width, spineRes.bitmap.height)
+        val sw = spineRes.bitmap.width
+        val sh = spineRes.bitmap.height
+        spineRes.bitmap.getPixels(spinePx, 0, sw, 0, 0, sw, sh)
         var nonGrayColoredCount = 0
-        var transparentCount = 0
-        var firstTransparentInfo = ""
+        var interiorTransparentCount = 0
+        var cornerTransparentCount = 0
         for (idx in spinePx.indices) {
             val c = spinePx[idx]
             val a = Color.alpha(c)
-            if (a != 255) {
-                transparentCount++
-                if (firstTransparentInfo.isEmpty()) {
-                    val px = idx % spineRes.bitmap.width
-                    val py = idx / spineRes.bitmap.width
-                    firstTransparentInfo = "first at ($px,$py) ARGB=${Integer.toHexString(c)}"
-                }
+            val px = idx % sw
+            val py = idx / sw
+            val isInterior = px in 6..(sw - 7) && py in 6..(sh - 7)
+            if (isInterior && a != 255) {
+                interiorTransparentCount++
             }
-            val maxCh = maxOf(Color.red(c), Color.green(c), Color.blue(c))
-            val minCh = minOf(Color.red(c), Color.green(c), Color.blue(c))
-            if (maxCh - minCh > 25) nonGrayColoredCount++
+            if (!isInterior && a < 255) {
+                cornerTransparentCount++
+            }
+            if (a > 200) {
+                val maxCh = maxOf(Color.red(c), Color.green(c), Color.blue(c))
+                val minCh = minOf(Color.red(c), Color.green(c), Color.blue(c))
+                if (maxCh - minCh > 25) nonGrayColoredCount++
+            }
         }
-        assertEquals("Spine has $transparentCount/${spinePx.size} non-opaque pixels ($firstTransparentInfo)", 0, transparentCount)
+        assertEquals("Spine interior should be fully opaque", 0, interiorTransparentCount)
+        assertTrue("Spine outer corners should be organically blunted with alpha", cornerTransparentCount > 0)
         assertTrue("Spine should preserve rich colors instead of gray static ($nonGrayColoredCount/${spinePx.size})", nonGrayColoredCount > spinePx.size / 10)
 
         // Also test light-poster MULTIPLY detail cutout (lum >= 0.42f, scheme = 2 cream)
@@ -194,7 +207,7 @@ class CinemAppLogicTest {
         )
         val brightSpineRes = engine.getOrGenerateSpineResult(brightFilm)
         assertTrue(brightSpineRes.isComplete)
-        val (bsR, bsG, bsB) = avgRgb(brightSpineRes.bitmap)
+        val (bsR, bsG, bsB) = avgRgb(brightSpineRes.bitmap, requireAllOpaque = false)
         assertTrue("Light cream spine should keep warm cream brightness instead of being wiped black: ($bsR, $bsG, $bsB)", bsR > 120f && bsG > 100f && bsB > 70f)
 
         val frontRes = engine.getOrGenerateFrontResult(film)

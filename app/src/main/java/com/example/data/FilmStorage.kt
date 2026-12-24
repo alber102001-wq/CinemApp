@@ -128,10 +128,10 @@ class FilmStorage(context: Context) {
     }
 
     fun spineKey(f: Film): String =
-        "s_${safeId(f.id)}_${f.v}_${VhsCatalog.ART_VERSION}_${f.artSignature()}.jpg"
+        "s_${safeId(f.id)}_${f.v}_${VhsCatalog.ART_VERSION}_${f.artSignature()}.png"
 
     fun frontKey(f: Film): String =
-        "f_${safeId(f.id)}_${f.v}_${VhsCatalog.ART_VERSION}_${f.artSignature()}.jpg"
+        "f_${safeId(f.id)}_${f.v}_${VhsCatalog.ART_VERSION}_${f.artSignature()}.png"
 
     fun spineCacheFile(f: Film): File = File(artDir, spineKey(f))
     fun frontCacheFile(f: Film): File = File(artDir, frontKey(f))

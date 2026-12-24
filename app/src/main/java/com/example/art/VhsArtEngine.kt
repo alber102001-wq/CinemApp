@@ -107,7 +107,7 @@ class VhsArtEngine(
                 (!expectsLogo || preloaded.logo != null)
             if (complete) {
                 storage.invalidateSpineArt(film.id, exceptFileName = file.name)
-                storage.saveCachedBitmap(file, bmp, Bitmap.CompressFormat.JPEG, 90)
+                storage.saveCachedBitmap(file, bmp, Bitmap.CompressFormat.PNG, 100)
             }
             ArtRenderResult(bmp, complete)
         }
@@ -135,7 +135,7 @@ class VhsArtEngine(
             val complete = drawOk && (!expectsPoster || preloaded.poster != null)
             if (complete) {
                 storage.invalidateFrontArt(film.id, exceptFileName = file.name)
-                storage.saveCachedBitmap(file, bmp, Bitmap.CompressFormat.JPEG, 90)
+                storage.saveCachedBitmap(file, bmp, Bitmap.CompressFormat.PNG, 100)
             }
             ArtRenderResult(bmp, complete)
         }
@@ -726,6 +726,9 @@ class VhsArtEngine(
         p.color = st.baseColor
         x.drawRect(0f, 0f, W, H, p)
 
+        // 1. Unique per-film bespoke background treatment (~70% of tapes get an editorial/genre background pattern; ~30% stay pure solid cardboard)
+        drawSpineBackgroundFlair(x, f, st, W, H, rVals)
+
         val fx = f.fx ?: 0.5f
         val fy = f.fy ?: 0.35f
 
@@ -760,10 +763,13 @@ class VhsArtEngine(
             layerBmp.recycle()
         }
 
-        val hasDet = img != null && (f.detail == true || (f.detail == null && rVals[7] < 0.65f))
+        val hasDet = img != null && (f.detail == true || (f.detail == null && rVals[7] < 0.58f))
+        // When there is no poster cutout medallion, ~62% of tapes get a bespoke illustrated film/genre motif (or ~28% get a small crest even with poster)
+        val wantsEmblem = (!hasDet && rVals[26] < 0.65f) || (hasDet && rVals[26] < 0.18f)
+
         if (hasDet) {
             val D = W - 6f
-            val cy = 222f
+            val cy = 221f
             val layerBmp = Bitmap.createBitmap((W * S).toInt(), (H * S).toInt(), Bitmap.Config.ARGB_8888)
             val tx = Canvas(layerBmp)
             tx.scale(S, S)
@@ -799,11 +805,29 @@ class VhsArtEngine(
             }
             x.drawBitmap(layerBmp, null, RectF(0f, 0f, W, H), compPaint)
             layerBmp.recycle()
+
+            // Optional thin vintage print frame around the poster window on some editions (~35%)
+            if (rVals[27] < 0.35f) {
+                val fp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 0.65f
+                    color = st.titleColor
+                    alpha = 110
+                }
+                x.drawCircle(W / 2f, cy, D * 0.42f, fp)
+            }
+        }
+
+        // 2. Bespoke film/genre vector illustration motif (knives, dunes, moons, stars, reels, crosshairs, retro emblems, etc.)
+        if (wantsEmblem) {
+            val emblemY = if (hasDet) 52f else 222f
+            val emblemSize = if (hasDet) min(14f, W * 0.34f) else min(24f, W * 0.56f)
+            drawFilmMotifIllustration(x, f, st, W / 2f, emblemY, emblemSize, rVals)
         }
 
         // Title layer
-        val zoneTop = 64f
-        val zoneBot = if (hasDet) 200f else 238f
+        val zoneTop = if (wantsEmblem && hasDet) 68f else 64f
+        val zoneBot = if (hasDet || wantsEmblem) 200f else 238f
         val len = zoneBot - zoneTop
         val thick = W - 8f
         val titleLayer = Bitmap.createBitmap((W * S).toInt(), (H * S).toInt(), Bitmap.Config.ARGB_8888)
@@ -918,7 +942,10 @@ class VhsArtEngine(
             else -> paintTitle(0f, 0f, st.titleColor)
         }
 
-        wearInk(tx, W, H, r, if (eff == "cracked") 520 else 170, if (eff == "cracked") 16 else 3)
+        val wearSeed = (rVals[18] * 9000f + 17f)
+        val conditionLevel = computeConditionLevel(rVals) // 0.18 (well-kept) .. 1.0 (heavily rented videoclub classic)
+        wearInkOrganic(tx, W, H, wearSeed, conditionLevel * (if (eff == "cracked") 1.35f else 0.85f))
+
         val tlPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         if (eff == "chromatic") {
             tlPaint.setShadowLayer(5f, 0f, 0f, Color.argb(204, 255, 200, 140))
@@ -926,7 +953,7 @@ class VhsArtEngine(
         x.drawBitmap(titleLayer, null, RectF(0f, 0f, W, H), tlPaint)
         titleLayer.recycle()
 
-        // Credits / small print
+        // Credits / small print + occasional vintage distributor badge ("HI-FI STEREO", "PAL", studio rules)
         val inkColor = Color.parseColor(if (dk) "#e9d9b3" else "#2a1a10")
         val oswaldTypeface = getTypeface(14)
         val cast = f.cast.take(2)
@@ -940,56 +967,68 @@ class VhsArtEngine(
         if (cast.isEmpty() && f.director.isNullOrBlank()) {
             vhsLogo(x, W / 2f, 14f, min(26f, W - 10f), 12f, inkColor)
         }
-        var by = 252f
+        var by = 248f
         if (!f.director.isNullOrBlank()) {
             tinyText(x, "A FILM BY", W / 2f, by - 2f, W - 8f, 4.2f, oswaldTypeface, inkColor, 0.65f)
             split2(f.director).forEachIndexed { j, line ->
                 tinyText(x, line, W / 2f, by + 5f + j * 7f, W - 9f, 6.2f, oswaldTypeface, inkColor, 0.85f)
             }
-            by += 21f
+            by += 20f
         }
         val yearText = f.year?.takeIf { hasRealText(it) }.orEmpty()
         if (cast.isNotEmpty() || !f.director.isNullOrBlank()) {
             vhsLogo(x, W / 2f, by + 1f, min(24f, W - 12f), 11f, inkColor)
-            tinyText(x, yearText, W / 2f, min(by + 17f, 296f), W - 8f, 6f, oswaldTypeface, inkColor, 0.75f)
+            val subSpec = when {
+                rVals[28] < 0.34f && yearText.isNotEmpty() -> "$yearText · HI-FI"
+                rVals[28] < 0.58f && yearText.isNotEmpty() -> "$yearText · PAL"
+                yearText.isNotEmpty() -> yearText
+                rVals[28] < 0.5f -> "HI-FI STEREO"
+                else -> ""
+            }
+            tinyText(x, subSpec, W / 2f, min(by + 16.5f, 290f), W - 8f, 5.4f, oswaldTypeface, inkColor, 0.74f)
         } else {
-            tinyText(x, yearText, W / 2f, 288f, W - 8f, 6.5f, oswaldTypeface, inkColor, 0.75f)
+            tinyText(x, yearText, W / 2f, 285f, W - 8f, 6.2f, oswaldTypeface, inkColor, 0.75f)
         }
 
-        // Stickers: Pendientes -> "RESERVADA" sticker; otherwise rental barcode sticker
+        // Stickers: Pendientes -> "RESERVADA" sticker; otherwise ~46% get a realistic paper rental barcode / catalog label
         if (f.isPending) {
-            val sy = if (rVals[13] < 0.55f) 238f else 54f
+            val sy = if (rVals[13] < 0.55f) 236f else 54f
             reservedSticker(x, W / 2f + (rVals[12] - 0.5f) * 3f, sy, W - 6f, min(17f, W * 0.38f), (rVals[15] - 0.5f) * 0.16f)
-        } else if (rVals[11] < 0.5f) {
+        } else if (rVals[11] < 0.46f) {
             rentalSticker(
                 x, r,
                 W / 2f + (rVals[12] - 0.5f) * 4f,
-                if (rVals[13] < 0.55f) 239f else 55f,
+                if (rVals[13] < 0.55f) 237f else 55f,
                 W - 8f,
-                min(15f, W * 0.34f),
+                min(15.5f, W * 0.35f),
                 (rVals[15] - 0.5f) * 0.14f,
             )
         }
 
-        // Spine cylindrical shading
-        val shade = Paint().apply {
-            shader = LinearGradient(
-                0f, 0f, W, 0f,
-                intArrayOf(
-                    Color.argb(97, 0, 0, 0),
-                    Color.TRANSPARENT,
-                    Color.argb(13, 255, 255, 255),
-                    Color.TRANSPARENT,
-                    Color.argb(115, 0, 0, 0),
-                ),
-                floatArrayOf(0f, 0.1f, 0.22f, 0.88f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        }
-        x.drawRect(0f, 0f, W, H, shade)
+        // 3. Physical 3D folded cardboard spine ridges & cylindrical box volume
+        drawSpineCardboardBevel(x, W, H, dk)
 
-        age(x, W, H, r, stains = 2, creases = 2 + floor(rVals[17] * 2f).toInt(), edge = 2.1f, long = true, scratch = 26)
-        grain(bmp, r, 26f)
+        // 4. Anatomical fractal paperboard wear, soft fiber exposure & micro-creases (varied per tape!)
+        applyOrganicPaperboardAging(
+            x = x,
+            W = W,
+            H = H,
+            r = r,
+            seedF = wearSeed,
+            condition = conditionLevel,
+            isSpine = true,
+            darkCover = dk,
+        )
+
+        // 5. Real pressed paperboard fiber texture + satin laminate sheen + physical worn slipcase silhouette & bottom thumb notch!
+        val hasThumbNotch = rVals[29] < 0.76f // ~76% open-bottom cardboard slipcase with thumb cutout; ~24% closed/box bottom
+        finalizePhysicalSlipcaseBitmap(
+            bmp = bmp,
+            seedF = wearSeed,
+            condition = conditionLevel,
+            isSpine = true,
+            hasBottomThumbNotch = hasThumbNotch,
+        )
         return bmp
     }
 
@@ -1000,6 +1039,7 @@ class VhsArtEngine(
         val FW = 164f
         val FH = 300f
         val st = styleOfInternal(f, loadImages = false, preloaded = preloaded)
+        val rVals = st.rVals
         val bmp = Bitmap.createBitmap((FW * S).toInt(), (FH * S).toInt(), Bitmap.Config.ARGB_8888)
         val x = Canvas(bmp)
         x.scale(S, S)
@@ -1012,6 +1052,8 @@ class VhsArtEngine(
         if (st.img != null) {
             cropDraw(x, st.img, 0f, 0f, FW, FH, f.fx ?: 0.5f, 0.5f, 1f)
         } else {
+            drawSpineBackgroundFlair(x, f, st, FW, FH, rVals)
+            drawFilmMotifIllustration(x, f, st, FW / 2f, FH * 0.34f, 44f, rVals)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = tf
                 textSize = 34f
@@ -1022,18 +1064,18 @@ class VhsArtEngine(
             val mw = tp.measureText(title)
             if (mw > FW - 16f) tp.textSize = 34f * (FW - 16f) / mw
             val fm = tp.fontMetrics
-            x.drawText(title, FW / 2f, FH / 2f - (fm.ascent + fm.descent) / 2f, tp)
+            x.drawText(title, FW / 2f, FH * 0.62f - (fm.ascent + fm.descent) / 2f, tp)
         }
 
         val gradPaint = Paint().apply {
             shader = LinearGradient(
-                0f, FH - 44f, 0f, FH,
-                intArrayOf(Color.TRANSPARENT, Color.argb(209, 0, 0, 0), Color.argb(235, 0, 0, 0)),
-                floatArrayOf(0f, 0.35f, 1f),
+                0f, FH - 48f, 0f, FH,
+                intArrayOf(Color.TRANSPARENT, Color.argb(205, 8, 6, 5), Color.argb(238, 6, 5, 4)),
+                floatArrayOf(0f, 0.38f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }
-        x.drawRect(0f, FH - 44f, FW, FH, gradPaint)
+        x.drawRect(0f, FH - 48f, FW, FH, gradPaint)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = tf
@@ -1049,30 +1091,609 @@ class VhsArtEngine(
 
         vhsLogo(x, FW - 24f, FH - 24f, 30f, 13f, Color.parseColor("#f1e2bd"))
 
+        // Left spine-to-cover fold crease bevel + subtle cover laminate sheen
+        val foldBevel = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 9f, 0f,
+                intArrayOf(
+                    Color.argb(120, 0, 0, 0),
+                    Color.argb(46, 255, 248, 232),
+                    Color.argb(30, 0, 0, 0),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.28f, 0.56f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        x.drawRect(0f, 0f, 9f, FH, foldBevel)
+
         val sheen = Paint().apply {
             shader = LinearGradient(
                 0f, 0f, FW, FH,
                 intArrayOf(
-                    Color.argb(26, 255, 255, 255),
+                    Color.argb(24, 255, 252, 244),
                     Color.TRANSPARENT,
-                    Color.argb(13, 255, 255, 255),
-                    Color.argb(31, 0, 0, 0),
+                    Color.argb(14, 255, 250, 240),
+                    Color.argb(36, 0, 0, 0),
                 ),
-                floatArrayOf(0f, 0.35f, 0.6f, 1f),
+                floatArrayOf(0f, 0.35f, 0.62f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }
         x.drawRect(0f, 0f, FW, FH, sheen)
 
         if (f.isPending) {
-            reservedSticker(x, 42f + st.rVals[12] * 28f, 26f, 64f, 22f, (st.rVals[13] - 0.5f) * 0.22f)
-        } else if (st.rVals[11] < 0.8f) {
-            rentalSticker(x, st.r, 28f + st.rVals[12] * 20f, 22f, 36f, 16f, (st.rVals[13] - 0.5f) * 0.2f)
+            reservedSticker(x, 44f + rVals[12] * 28f, 26f, 64f, 22f, (rVals[13] - 0.5f) * 0.22f)
+        } else if (rVals[11] < 0.72f) {
+            rentalSticker(x, st.r, 30f + rVals[12] * 20f, 22f, 38f, 16.5f, (rVals[13] - 0.5f) * 0.18f)
         }
 
-        age(x, FW, FH, st.r, stains = 3, creases = 3, edge = 2.6f, long = false, scratch = 50)
-        grain(bmp, st.r, 22f)
+        val wearSeed = (rVals[18] * 9000f + 17f)
+        val conditionLevel = computeConditionLevel(rVals)
+
+        // Subtle cassette-shell impression ring worn into the front cardboard cover on well-rented tapes!
+        if (conditionLevel > 0.36f) {
+            drawCassetteImpressionRing(x, FW, FH, wearSeed, conditionLevel, st.dk)
+        }
+
+        applyOrganicPaperboardAging(
+            x = x,
+            W = FW,
+            H = FH,
+            r = st.r,
+            seedF = wearSeed + 31.7f,
+            condition = conditionLevel,
+            isSpine = false,
+            darkCover = st.dk,
+        )
+
+        finalizePhysicalSlipcaseBitmap(
+            bmp = bmp,
+            seedF = wearSeed + 31.7f,
+            condition = conditionLevel,
+            isSpine = false,
+            hasBottomThumbNotch = false,
+        )
         return bmp
+    }
+
+    private fun computeConditionLevel(rVals: FloatArray): Float {
+        // Distributed so ~25% are collector-clean, ~50% authentic medium videoclub wear, ~25% heavily rented classics
+        val raw = rVals[19]
+        return when {
+            raw < 0.25f -> 0.18f + (raw / 0.25f) * 0.18f // 0.18..0.36
+            raw < 0.78f -> 0.36f + ((raw - 0.25f) / 0.53f) * 0.34f // 0.36..0.70
+            else -> 0.70f + ((raw - 0.78f) / 0.22f) * 0.30f // 0.70..1.00
+        }
+    }
+
+    /* ---------- Bespoke Per-Film Background Flairs & Illustrated Motifs ---------- */
+
+    private fun drawSpineBackgroundFlair(
+        x: Canvas,
+        f: Film,
+        st: ComputedStyle,
+        W: Float,
+        H: Float,
+        rVals: FloatArray,
+    ) {
+        val sel = rVals[22]
+        if (sel > 0.74f) return // ~26% stay pure minimalist solid cardboard
+        val accCol = Color.rgb(
+            st.acc[0].roundToInt().coerceIn(0, 255),
+            st.acc[1].roundToInt().coerceIn(0, 255),
+            st.acc[2].roundToInt().coerceIn(0, 255),
+        )
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val ak = st.ak
+
+        when {
+            // Horror / Thriller grungy crimson splatter & dark atmospheric vignette (like Terrifier 3!)
+            (ak == "horror" || ak == "thriller") && sel < 0.42f -> {
+                val bloodCol = if (st.dk) Color.rgb(165, 22, 18) else Color.rgb(125, 16, 14)
+                val seed = rVals[23] * 500f
+                for (k in 0..5) {
+                    val bx = (nh(k * 13 + 3, seed.toInt()) * W)
+                    val by = if (k % 2 == 0) (15f + nh(k * 7, 19) * 85f) else (195f + nh(k * 11, 29) * 95f)
+                    val rad = W * (0.35f + nh(k * 17, 41) * 0.65f)
+                    p.shader = RadialGradient(
+                        bx, by, rad,
+                        Color.argb(if (st.dk) 92 else 56, Color.red(bloodCol), Color.green(bloodCol), Color.blue(bloodCol)),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP,
+                    )
+                    x.drawRect(0f, 0f, W, H, p)
+                }
+                p.shader = null
+                // Diagonal slasher claw/blade marks subtly in background
+                if (rVals[24] < 0.55f) {
+                    p.style = Paint.Style.STROKE
+                    p.strokeCap = Paint.Cap.ROUND
+                    val cy = if (rVals[25] < 0.5f) 56f else 225f
+                    for (sIdx in -1..1) {
+                        p.strokeWidth = 1.1f + (1 - abs(sIdx)) * 0.5f
+                        p.color = Color.argb(if (st.dk) 88 else 64, Color.red(bloodCol), Color.green(bloodCol), Color.blue(bloodCol))
+                        val sy = cy + sIdx * 4.2f
+                        x.drawLine(W * 0.16f, sy - 7f, W * 0.84f, sy + 7f, p)
+                    }
+                    p.style = Paint.Style.FILL
+                }
+            }
+
+            // Classic 80s Home Video tricolor / dual-tone diagonal or horizontal distributor stripes (CBS/Fox, Warner, Paramount style)
+            sel < 0.24f -> {
+                val topBand = rVals[23] < 0.55f
+                val yBase = if (topBand) 48f else 244f
+                val c1 = st.titleColor
+                val c2 = accCol
+                p.style = Paint.Style.FILL
+                p.color = Color.argb(if (st.dk) 150 else 125, Color.red(c1), Color.green(c1), Color.blue(c1))
+                x.drawRect(0f, yBase, W, yBase + 2.4f, p)
+                p.color = Color.argb(if (st.dk) 175 else 145, Color.red(c2), Color.green(c2), Color.blue(c2))
+                x.drawRect(0f, yBase + 3.6f, W, yBase + 6.8f, p)
+                if (rVals[24] < 0.5f) {
+                    p.color = Color.argb(if (st.dk) 120 else 95, 242, 194, 48)
+                    x.drawRect(0f, yBase + 8.0f, W, yBase + 9.6f, p)
+                }
+            }
+
+            // Retro80 / SciFi synthwave horizon scanlines or diagonal speed stripes
+            (ak == "retro80" || ak == "scifi" || ak == "action") && sel < 0.48f -> {
+                p.style = Paint.Style.FILL
+                val stripeCol = if (st.dk) accCol else st.titleColor
+                if (rVals[24] < 0.5f) {
+                    // Graduated horizontal scan-bars at bottom or top
+                    var sy = 206f
+                    for (i in 0..6) {
+                        val hBar = 0.8f + i * 0.45f
+                        p.color = Color.argb((26 + i * 12).coerceAtMost(115), Color.red(stripeCol), Color.green(stripeCol), Color.blue(stripeCol))
+                        x.drawRect(3.5f, sy, W - 3.5f, sy + hBar, p)
+                        sy += hBar + (3.4f - i * 0.35f).coerceAtLeast(1.1f)
+                    }
+                } else {
+                    // Bold angled racing chevrons
+                    for (i in 0..2) {
+                        val yy = 46f + i * 6.5f
+                        val path = Path().apply {
+                            moveTo(0f, yy + 6f)
+                            lineTo(W, yy - 3f)
+                            lineTo(W, yy + 0.5f)
+                            lineTo(0f, yy + 9.5f)
+                            close()
+                        }
+                        p.color = Color.argb(72 - i * 16, Color.red(stripeCol), Color.green(stripeCol), Color.blue(stripeCol))
+                        x.drawPath(path, p)
+                    }
+                }
+            }
+
+            // Collector's Edition / Criterion / Classic / Drama / Western framed pinstripe border or two-tone header block
+            sel < 0.60f -> {
+                if (rVals[24] < 0.52f) {
+                    // Two-tone color block header at top (where cast sits)
+                    p.style = Paint.Style.FILL
+                    val blockH = 51f
+                    p.color = if (st.dk) {
+                        Color.argb(68, Color.red(accCol), Color.green(accCol), Color.blue(accCol))
+                    } else {
+                        Color.argb(38, 25, 16, 10)
+                    }
+                    x.drawRect(0f, 0f, W, blockH, p)
+                    p.color = Color.argb(140, Color.red(st.titleColor), Color.green(st.titleColor), Color.blue(st.titleColor))
+                    x.drawRect(0f, blockH, W, blockH + 1.1f, p)
+                } else {
+                    // Recessed vintage inset border frame
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = 0.7f
+                    p.color = Color.argb(92, Color.red(st.titleColor), Color.green(st.titleColor), Color.blue(st.titleColor))
+                    x.drawRoundRect(RectF(3.2f, 5.5f, W - 3.2f, H - 6.5f), 1.5f, 1.5f, p)
+                }
+            }
+
+            // Subtle vertical halftone / duotone center wash
+            else -> {
+                p.shader = LinearGradient(
+                    0f, 0f, 0f, H,
+                    intArrayOf(
+                        Color.argb(58, Color.red(accCol), Color.green(accCol), Color.blue(accCol)),
+                        Color.TRANSPARENT,
+                        Color.argb(72, 0, 0, 0),
+                    ),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                x.drawRect(0f, 0f, W, H, p)
+                p.shader = null
+            }
+        }
+    }
+
+    /**
+     * Draws a small bespoke printed vector graphic / illustration matched to the film's title keywords or genre!
+     */
+    private fun drawFilmMotifIllustration(
+        x: Canvas,
+        f: Film,
+        st: ComputedStyle,
+        cx: Float,
+        cy: Float,
+        size: Float,
+        rVals: FloatArray,
+    ) {
+        val normTitle = VhsCatalog.normalizeText(f.title)
+        val col = st.titleColor
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = col
+            alpha = if (st.dk) 205 else 185
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val r = size * 0.5f
+
+        // Detect specific iconic movie themes from title keywords first, then fall back to genre pool
+        val motif = when {
+            normTitle.contains("dune") || normTitle.contains("desert") || normTitle.contains("mad max") || normTitle.contains("arena") -> "dunes_suns"
+            normTitle.contains("viernes 13") || normTitle.contains("scream") || normTitle.contains("terrifier") ||
+                normTitle.contains("halloween") || normTitle.contains("matanza") || normTitle.contains("psycho") -> "slasher_blade"
+            normTitle.contains("exorcista") || normTitle.contains("omen") || normTitle.contains("conjuring") ||
+                normTitle.contains("leviticus") || normTitle.contains("ritual") -> "occult_cross"
+            normTitle.contains("alien") || normTitle.contains("star") || normTitle.contains("odisea") ||
+                normTitle.contains("interstellar") || normTitle.contains("moon") || normTitle.contains("constelacion") -> "planet_orbit"
+            normTitle.contains("godzilla") || normTitle.contains("jurassic") || normTitle.contains("bestia") ||
+                normTitle.contains("monster") -> "claw_fangs"
+            normTitle.contains("amor") || normTitle.contains("love") || normTitle.contains("la la land") ||
+                normTitle.contains("christmas") -> "heart_stars"
+            else -> {
+                val pool = when (st.ak) {
+                    "horror" -> arrayOf("slasher_blade", "crescent_bats", "skull_mark", "blood_drop")
+                    "scifi" -> arrayOf("planet_orbit", "reticle_grid", "starburst_4")
+                    "retro80" -> arrayOf("synth_sun", "lightning_bolt", "cassette_spool")
+                    "action" -> arrayOf("crosshair_scope", "lightning_bolt", "chevron_wings")
+                    "thriller" -> arrayOf("keyhole_eye", "crosshair_scope", "noir_venetian")
+                    "western" -> arrayOf("sheriff_star", "dunes_suns", "mountains_sun")
+                    "fantasy" -> arrayOf("sword_crest", "crescent_star", "crown_emblem")
+                    "war" -> arrayOf("stencil_star", "crosshair_scope", "chevron_wings")
+                    "romance" -> arrayOf("heart_stars", "crescent_star", "rose_flourish")
+                    "comedy", "anim" -> arrayOf("starburst_4", "film_strip", "lightning_bolt")
+                    else -> arrayOf("film_strip", "laurel_crest", "director_frame", "cassette_spool")
+                }
+                pool[floor(rVals[30] * pool.size).toInt().coerceIn(0, pool.lastIndex)]
+            }
+        }
+
+        x.save()
+        x.translate(cx, cy)
+        when (motif) {
+            "dunes_suns" -> {
+                // Twin moons/sun over curved desert dune ridge inside a circular stamp
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.0f
+                x.drawCircle(0f, 0f, r * 0.92f, paint)
+                paint.style = Paint.Style.FILL
+                x.drawCircle(-r * 0.22f, -r * 0.28f, r * 0.22f, paint)
+                x.drawCircle(r * 0.28f, -r * 0.42f, r * 0.10f, paint)
+                val dune = Path().apply {
+                    moveTo(-r * 0.85f, r * 0.35f)
+                    quadTo(-r * 0.25f, -r * 0.05f, r * 0.25f, r * 0.22f)
+                    quadTo(r * 0.58f, r * 0.04f, r * 0.85f, r * 0.32f)
+                    lineTo(r * 0.85f, r * 0.62f)
+                    lineTo(-r * 0.85f, r * 0.62f)
+                    close()
+                }
+                x.save()
+                val clipCircle = Path().apply { addCircle(0f, 0f, r * 0.88f, Path.Direction.CW) }
+                x.clipPath(clipCircle)
+                x.drawPath(dune, paint)
+                x.restore()
+            }
+            "slasher_blade" -> {
+                // Iconic tilted slasher knife silhouette + blood droplet
+                paint.style = Paint.Style.FILL
+                x.rotate(-32f)
+                val blade = Path().apply {
+                    moveTo(-r * 0.12f, -r * 0.95f)
+                    quadTo(r * 0.32f, -r * 0.55f, r * 0.24f, r * 0.22f)
+                    lineTo(-r * 0.12f, r * 0.22f)
+                    close()
+                }
+                x.drawPath(blade, paint)
+                // Crossguard & handle
+                x.drawRoundRect(RectF(-r * 0.24f, r * 0.20f, r * 0.30f, r * 0.30f), 0.8f, 0.8f, paint)
+                x.drawRoundRect(RectF(-r * 0.11f, r * 0.28f, r * 0.09f, r * 0.88f), 1.0f, 1.0f, paint)
+            }
+            "occult_cross" -> {
+                paint.style = Paint.Style.FILL
+                x.drawRect(-r * 0.11f, -r * 0.88f, r * 0.11f, r * 0.88f, paint)
+                x.drawRect(-r * 0.56f, -r * 0.34f, r * 0.56f, -r * 0.12f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 0.85f
+                x.drawCircle(0f, -r * 0.23f, r * 0.42f, paint)
+            }
+            "claw_fangs" -> {
+                paint.style = Paint.Style.FILL
+                for (i in -1..1) {
+                    val ox = i * r * 0.42f
+                    val slash = Path().apply {
+                        moveTo(ox - r * 0.16f, -r * 0.82f)
+                        quadTo(ox + r * 0.08f, -r * 0.10f, ox + r * 0.18f, r * 0.84f)
+                        quadTo(ox - r * 0.06f, r * 0.05f, ox - r * 0.28f, -r * 0.72f)
+                        close()
+                    }
+                    x.drawPath(slash, paint)
+                }
+            }
+            "planet_orbit" -> {
+                paint.style = Paint.Style.FILL
+                x.drawCircle(0f, 0f, r * 0.44f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.05f
+                x.save()
+                x.rotate(-24f)
+                x.drawOval(RectF(-r * 0.96f, -r * 0.28f, r * 0.96f, r * 0.28f), paint)
+                x.restore()
+                paint.style = Paint.Style.FILL
+                x.drawCircle(r * 0.62f, -r * 0.56f, r * 0.09f, paint)
+            }
+            "synth_sun" -> {
+                x.save()
+                val sunClip = Path().apply { addCircle(0f, 0f, r * 0.82f, Path.Direction.CW) }
+                x.clipPath(sunClip)
+                paint.style = Paint.Style.FILL
+                // Striped retro sun
+                var yy = -r * 0.85f
+                var stripeIdx = 0
+                while (yy < r * 0.85f) {
+                    val bh = (r * 0.24f - stripeIdx * r * 0.018f).coerceAtLeast(r * 0.07f)
+                    x.drawRect(-r, yy, r, yy + bh, paint)
+                    yy += bh + r * 0.05f + stripeIdx * r * 0.018f
+                    stripeIdx++
+                }
+                x.restore()
+            }
+            "crosshair_scope" -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.0f
+                x.drawCircle(0f, 0f, r * 0.74f, paint)
+                x.drawCircle(0f, 0f, r * 0.28f, paint)
+                x.drawLine(-r * 0.96f, 0f, -r * 0.42f, 0f, paint)
+                x.drawLine(r * 0.42f, 0f, r * 0.96f, 0f, paint)
+                x.drawLine(0f, -r * 0.96f, 0f, -r * 0.42f, paint)
+                x.drawLine(0f, r * 0.42f, 0f, r * 0.96f, paint)
+            }
+            "lightning_bolt" -> {
+                paint.style = Paint.Style.FILL
+                val bolt = Path().apply {
+                    moveTo(r * 0.18f, -r * 0.92f)
+                    lineTo(-r * 0.46f, r * 0.06f)
+                    lineTo(-r * 0.04f, r * 0.06f)
+                    lineTo(-r * 0.24f, r * 0.92f)
+                    lineTo(r * 0.48f, -r * 0.10f)
+                    lineTo(r * 0.05f, -r * 0.10f)
+                    close()
+                }
+                x.drawPath(bolt, paint)
+            }
+            "sheriff_star", "stencil_star" -> {
+                paint.style = Paint.Style.FILL
+                val pts = if (motif == "sheriff_star") 6 else 5
+                val star = Path()
+                for (i in 0 until pts * 2) {
+                    val ang = -PI / 2.0 + i * PI / pts
+                    val rad = if (i % 2 == 0) r * 0.84f else r * 0.38f
+                    val px = (cos(ang) * rad).toFloat()
+                    val py = (sin(ang) * rad).toFloat()
+                    if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
+                }
+                star.close()
+                x.drawPath(star, paint)
+                if (motif == "sheriff_star") {
+                    for (i in 0 until pts) {
+                        val ang = -PI / 2.0 + (i * 2) * PI / pts
+                        x.drawCircle((cos(ang) * r * 0.90f).toFloat(), (sin(ang) * r * 0.90f).toFloat(), r * 0.09f, paint)
+                    }
+                } else {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 0.9f
+                    x.drawCircle(0f, 0f, r * 0.95f, paint)
+                }
+            }
+            "keyhole_eye" -> {
+                // Hitchcock / noir stylized eye + pupil
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.1f
+                val eye = Path().apply {
+                    moveTo(-r * 0.88f, 0f)
+                    quadTo(0f, -r * 0.68f, r * 0.88f, 0f)
+                    quadTo(0f, r * 0.68f, -r * 0.88f, 0f)
+                    close()
+                }
+                x.drawPath(eye, paint)
+                paint.style = Paint.Style.FILL
+                x.drawCircle(0f, 0f, r * 0.28f, paint)
+            }
+            "crescent_bats", "crescent_star" -> {
+                paint.style = Paint.Style.FILL
+                val moon = Path().apply {
+                    addCircle(0f, 0f, r * 0.72f, Path.Direction.CW)
+                }
+                val cut = Path().apply {
+                    addCircle(r * 0.28f, -r * 0.16f, r * 0.62f, Path.Direction.CW)
+                }
+                moon.op(cut, Path.Op.DIFFERENCE)
+                x.drawPath(moon, paint)
+                // Small 4-point star
+                val sx = r * 0.36f
+                val sy = -r * 0.22f
+                val sr = r * 0.26f
+                val sp = Path().apply {
+                    moveTo(sx, sy - sr)
+                    quadTo(sx, sy, sx + sr, sy)
+                    quadTo(sx, sy, sx, sy + sr)
+                    quadTo(sx, sy, sx - sr, sy)
+                    quadTo(sx, sy, sx, sy - sr)
+                    close()
+                }
+                x.drawPath(sp, paint)
+            }
+            "sword_crest", "crown_emblem" -> {
+                paint.style = Paint.Style.FILL
+                if (motif == "crown_emblem") {
+                    val cr = Path().apply {
+                        moveTo(-r * 0.76f, r * 0.42f)
+                        lineTo(-r * 0.84f, -r * 0.32f)
+                        lineTo(-r * 0.36f, r * 0.06f)
+                        lineTo(0f, -r * 0.56f)
+                        lineTo(r * 0.36f, r * 0.06f)
+                        lineTo(r * 0.84f, -r * 0.32f)
+                        lineTo(r * 0.76f, r * 0.42f)
+                        close()
+                    }
+                    x.drawPath(cr, paint)
+                } else {
+                    x.drawRect(-r * 0.09f, -r * 0.88f, r * 0.09f, r * 0.48f, paint)
+                    x.drawRect(-r * 0.42f, r * 0.26f, r * 0.42f, r * 0.40f, paint)
+                    x.drawRect(-r * 0.08f, r * 0.40f, r * 0.08f, r * 0.82f, paint)
+                    x.drawCircle(0f, r * 0.86f, r * 0.13f, paint)
+                }
+            }
+            "skull_mark", "blood_drop" -> {
+                paint.style = Paint.Style.FILL
+                if (motif == "blood_drop") {
+                    val drop = Path().apply {
+                        moveTo(0f, -r * 0.86f)
+                        cubicTo(r * 0.55f, -r * 0.05f, r * 0.62f, r * 0.78f, 0f, r * 0.78f)
+                        cubicTo(-r * 0.62f, r * 0.78f, -r * 0.55f, -r * 0.05f, 0f, -r * 0.86f)
+                        close()
+                    }
+                    x.drawPath(drop, paint)
+                } else {
+                    // Minimalist stencil skull
+                    val sk = Path().apply {
+                        addCircle(0f, -r * 0.14f, r * 0.58f, Path.Direction.CW)
+                        addRoundRect(RectF(-r * 0.34f, r * 0.18f, r * 0.34f, r * 0.68f), 1.5f, 1.5f, Path.Direction.CW)
+                    }
+                    val eyes = Path().apply {
+                        addCircle(-r * 0.22f, -r * 0.12f, r * 0.16f, Path.Direction.CW)
+                        addCircle(r * 0.22f, -r * 0.12f, r * 0.16f, Path.Direction.CW)
+                    }
+                    sk.op(eyes, Path.Op.DIFFERENCE)
+                    x.drawPath(sk, paint)
+                }
+            }
+            "heart_stars", "rose_flourish" -> {
+                paint.style = Paint.Style.FILL
+                val hp = Path().apply {
+                    moveTo(0f, r * 0.68f)
+                    cubicTo(-r * 0.92f, r * 0.06f, -r * 0.86f, -r * 0.72f, 0f, -r * 0.24f)
+                    cubicTo(r * 0.86f, -r * 0.72f, r * 0.92f, r * 0.06f, 0f, r * 0.68f)
+                    close()
+                }
+                x.drawPath(hp, paint)
+            }
+            "cassette_spool" -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.0f
+                x.drawRoundRect(RectF(-r * 0.88f, -r * 0.54f, r * 0.88f, r * 0.54f), 2.0f, 2.0f, paint)
+                x.drawCircle(-r * 0.38f, 0f, r * 0.22f, paint)
+                x.drawCircle(r * 0.38f, 0f, r * 0.22f, paint)
+            }
+            "film_strip" -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.0f
+                x.drawRect(-r * 0.68f, -r * 0.78f, r * 0.68f, r * 0.78f, paint)
+                x.drawLine(-r * 0.68f, 0f, r * 0.68f, 0f, paint)
+                paint.style = Paint.Style.FILL
+                for (yy in listOf(-r * 0.54f, -r * 0.18f, r * 0.18f, r * 0.54f)) {
+                    x.drawRect(-r * 0.56f, yy - r * 0.08f, -r * 0.40f, yy + r * 0.08f, paint)
+                    x.drawRect(r * 0.40f, yy - r * 0.08f, r * 0.56f, yy + r * 0.08f, paint)
+                }
+            }
+            else -> {
+                // Classic cinema star / festival crest
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 0.95f
+                x.drawCircle(0f, 0f, r * 0.80f, paint)
+                paint.style = Paint.Style.FILL
+                val sp = Path().apply {
+                    moveTo(0f, -r * 0.56f)
+                    quadTo(0f, 0f, r * 0.56f, 0f)
+                    quadTo(0f, 0f, 0f, r * 0.56f)
+                    quadTo(0f, 0f, -r * 0.56f, 0f)
+                    quadTo(0f, 0f, 0f, -r * 0.56f)
+                    close()
+                }
+                x.drawPath(sp, paint)
+            }
+        }
+        x.restore()
+    }
+
+    /* ---------- Physical Cardboard 3D Crease Bevels & Organic Wear ---------- */
+
+    private fun drawSpineCardboardBevel(x: Canvas, W: Float, H: Float, darkCover: Boolean) {
+        // Real folded cardboard slipcase spine has two vertical fold ridges ~1.4u in from the left & right edges,
+        // plus a top/bottom folded cardboard lip
+        val sideShade = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, W, 0f,
+                intArrayOf(
+                    Color.argb(135, 0, 0, 0),
+                    Color.argb(if (darkCover) 36 else 52, 255, 248, 232),
+                    Color.argb(12, 255, 250, 238),
+                    Color.TRANSPARENT,
+                    Color.argb(14, 0, 0, 0),
+                    Color.argb(if (darkCover) 28 else 42, 255, 245, 225),
+                    Color.argb(148, 0, 0, 0),
+                ),
+                floatArrayOf(0f, 0.045f, 0.13f, 0.50f, 0.87f, 0.955f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        x.drawRect(0f, 0f, W, H, sideShade)
+
+        // Top & bottom folded cardboard lip bevel
+        val topLip = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, 5.5f,
+                intArrayOf(Color.argb(115, 0, 0, 0), Color.argb(38, 255, 246, 228), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.36f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        x.drawRect(0f, 0f, W, 5.5f, topLip)
+    }
+
+    private fun drawCassetteImpressionRing(
+        x: Canvas,
+        FW: Float,
+        FH: Float,
+        seedF: Float,
+        condition: Float,
+        darkCover: Boolean,
+    ) {
+        // Classic subtle circular/oval rub ring pressed from the VHS tape shell & reel hubs inside the cardboard sleeve
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        val cx = FW * 0.50f
+        val cy = FH * 0.48f
+        val rad = FW * 0.39f
+        val rect = RectF(cx - rad, cy - rad * 1.06f, cx + rad, cy + rad * 1.06f)
+        val segs = 28
+        for (i in 0 until segs) {
+            val n = fbm(i * 0.35f + seedF, seedF * 0.5f, 2)
+            if (n > 0.36f) {
+                val strength = ((n - 0.36f) / 0.64f) * condition
+                p.strokeWidth = 0.7f + strength * 1.2f
+                p.color = if (darkCover) {
+                    Color.argb((strength * 46f).roundToInt().coerceIn(0, 58), 232, 220, 196)
+                } else {
+                    Color.argb((strength * 40f).roundToInt().coerceIn(0, 52), 95, 76, 52)
+                }
+                x.drawArc(rect, i * (360f / segs), (360f / segs) * 0.82f, false, p)
+            }
+        }
     }
 
     /* ---------- Drawing helpers ---------- */
@@ -1111,51 +1732,88 @@ class VhsArtEngine(
         x.translate(cx, cy)
         x.rotate(Math.toDegrees(rotRad.toDouble()).toFloat())
 
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#e8dbb6")
-            setShadowLayer(2.5f, 0f, 0.8f, Color.argb(128, 0, 0, 0))
+        val rect = RectF(-w / 2f, -h / 2f, w / 2f, h / 2f)
+        // Aged adhesive shadow & yellowed glue halo slightly around the paper label
+        val glueHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(46, 85, 52, 16)
         }
-        x.drawRect(-w / 2f, -h / 2f, w / 2f, h / 2f, bg)
+        x.drawRoundRect(RectF(-w / 2f - 0.5f, -h / 2f - 0.4f, w / 2f + 0.5f, h / 2f + 0.6f), 1.4f, 1.4f, glueHalo)
+
+        // Tactile paper label stock with subtle drop shadow & rounded die-cut corners
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#ebe0be")
+            setShadowLayer(2.0f, 0.2f, 0.7f, Color.argb(145, 0, 0, 0))
+        }
+        x.drawRoundRect(rect, 1.1f, 1.1f, bg)
         bg.clearShadowLayer()
+
+        // Slight top-edge paper thickness highlight
+        val edgeHi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.35f
+            color = Color.argb(150, 255, 252, 240)
+        }
+        x.drawRoundRect(rect, 1.1f, 1.1f, edgeHi)
 
         val stain = Paint().apply {
             shader = RadialGradient(
-                w * 0.2f, h * 0.1f, w * 0.8f,
-                Color.argb(71, 150, 100, 30),
-                Color.argb(0, 150, 100, 30),
+                w * 0.22f, h * 0.12f, w * 0.85f,
+                Color.argb(66, 148, 98, 32),
+                Color.argb(0, 148, 98, 32),
                 Shader.TileMode.CLAMP,
             )
         }
-        x.drawRect(-w / 2f, -h / 2f, w / 2f, h / 2f, stain)
+        x.drawRoundRect(rect, 1.1f, 1.1f, stain)
 
-        val bar = Paint().apply { color = Color.argb(224, 20, 15, 10) }
+        // Optional thin red/blue videoclub header rule on ~55% of barcode stickers
+        val hasHeader = r() < 0.55f
+        if (hasHeader) {
+            val hdrCol = if (r() < 0.6f) Color.argb(195, 182, 34, 26) else Color.argb(195, 26, 72, 142)
+            x.drawRect(-w / 2f + 1.0f, -h / 2f + 0.9f, w / 2f - 1.0f, -h / 2f + 2.4f, Paint().apply { color = hdrCol })
+        }
+
+        val barTop = if (hasHeader) -h / 2f + 3.1f else -h / 2f + h * 0.11f
+        val bh = if (hasHeader) h * 0.44f else h * 0.53f
+        val bar = Paint().apply { color = Color.argb(222, 22, 17, 13) }
         var px = -w / 2f + w * 0.08f
-        val bh = h * 0.55f
         while (px < w / 2f - w * 0.08f) {
-            val bw = 0.3f + r() * 0.9f
-            if (r() < 0.62f) {
-                x.drawRect(px, -h / 2f + h * 0.1f, px + bw, -h / 2f + h * 0.1f + bh, bar)
+            val bw = 0.28f + r() * 0.85f
+            if (r() < 0.64f) {
+                x.drawRect(px, barTop, px + bw, barTop + bh, bar)
             }
-            px += bw + 0.25f + r() * 0.5f
+            px += bw + 0.24f + r() * 0.48f
         }
 
         val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = getTypeface(14)
-            textSize = 3.6f
-            color = Color.argb(224, 20, 15, 10)
+            textSize = 3.5f
+            color = Color.argb(220, 24, 18, 13)
             textAlign = Paint.Align.CENTER
         }
-        val code = (10000 + floor(r() * 89999f).toInt()).toString()
+        val prefix = arrayOf("VC-", "VHS-", "CAT-", "")[floor(r() * 4f).toInt().coerceIn(0, 3)]
+        val code = prefix + (1000 + floor(r() * 8999f).toInt()).toString()
         val fm = numPaint.fontMetrics
-        x.drawText(code, 0f, h * 0.32f - (fm.ascent + fm.descent) / 2f, numPaint)
+        x.drawText(code, 0f, h * 0.34f - (fm.ascent + fm.descent) / 2f, numPaint)
 
-        val corner = Path().apply {
-            moveTo(w / 2f, h / 2f)
-            lineTo(w / 2f - w * 0.22f, h / 2f)
-            lineTo(w / 2f, h / 2f - h * 0.3f)
-            close()
+        // Realistic lifted dog-ear corner with shadow underneath + bright paper underside
+        if (r() < 0.72f) {
+            val cw = w * 0.19f
+            val ch = h * 0.28f
+            val underShadow = Path().apply {
+                moveTo(w / 2f, h / 2f)
+                lineTo(w / 2f - cw, h / 2f)
+                lineTo(w / 2f, h / 2f - ch)
+                close()
+            }
+            x.drawPath(underShadow, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 15, 10, 6) })
+            val flap = Path().apply {
+                moveTo(w / 2f - cw, h / 2f)
+                lineTo(w / 2f, h / 2f - ch)
+                lineTo(w / 2f - cw * 0.82f, h / 2f - ch * 0.82f)
+                close()
+            }
+            x.drawPath(flap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(235, 250, 244, 226) })
         }
-        x.drawPath(corner, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(140, 255, 250, 235) })
         x.restore()
     }
 
@@ -1166,29 +1824,32 @@ class VhsArtEngine(
         x.rotate(Math.toDegrees(rotRad.toDouble()).toFloat())
 
         val rect = RectF(-w / 2f, -h / 2f, w / 2f, h / 2f)
+        val glueHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(52, 70, 42, 12) }
+        x.drawRoundRect(RectF(-w / 2f - 0.5f, -h / 2f - 0.4f, w / 2f + 0.5f, h / 2f + 0.6f), 1.8f, 1.8f, glueHalo)
+
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#f6dc74")
-            setShadowLayer(2.5f, 0f, 0.9f, Color.argb(150, 0, 0, 0))
+            color = Color.parseColor("#f3d76b")
+            setShadowLayer(2.2f, 0.2f, 0.8f, Color.argb(155, 0, 0, 0))
         }
         x.drawRoundRect(rect, 1.5f, 1.5f, basePaint)
         basePaint.clearShadowLayer()
 
         // Crimson top stripe + inner frame
-        val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#c8261d") }
+        val stripe = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#c4251c") }
         x.drawRect(-w / 2f + 1.2f, -h / 2f + 1.2f, w / 2f - 1.2f, -h / 2f + h * 0.26f, stripe)
 
         val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 0.7f
-            color = Color.parseColor("#a61c14")
+            strokeWidth = 0.65f
+            color = Color.parseColor("#a21b13")
         }
         x.drawRoundRect(RectF(-w / 2f + 1.1f, -h / 2f + 1.1f, w / 2f - 1.1f, h / 2f - 1.1f), 1f, 1f, border)
 
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = getTypeface(1) // Anton bold condensed
-            color = Color.parseColor("#9e1610")
+            color = Color.parseColor("#98150f")
             textAlign = Paint.Align.CENTER
-            textSize = h * 0.48f
+            textSize = h * 0.46f
         }
         val label = "RESERVADA"
         val tw = tp.measureText(label)
@@ -1196,135 +1857,168 @@ class VhsArtEngine(
         val fm = tp.fontMetrics
         x.drawText(label, 0f, h * 0.14f - (fm.ascent + fm.descent) / 2f, tp)
 
-        // Peeled corner highlight
-        val corner = Path().apply {
+        // Lifted corner flap
+        val cw = w * 0.16f
+        val ch = h * 0.26f
+        val under = Path().apply {
             moveTo(w / 2f, h / 2f)
-            lineTo(w / 2f - w * 0.18f, h / 2f)
-            lineTo(w / 2f, h / 2f - h * 0.28f)
+            lineTo(w / 2f - cw, h / 2f)
+            lineTo(w / 2f, h / 2f - ch)
             close()
         }
-        x.drawPath(corner, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 255, 250, 220) })
+        x.drawPath(under, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 20, 12, 5) })
+        val flap = Path().apply {
+            moveTo(w / 2f - cw, h / 2f)
+            lineTo(w / 2f, h / 2f - ch)
+            lineTo(w / 2f - cw * 0.8f, h / 2f - ch * 0.8f)
+            close()
+        }
+        x.drawPath(flap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(230, 255, 246, 205) })
         x.restore()
     }
 
-    private fun age(x: Canvas, W: Float, H: Float, r: () -> Float, stains: Int, creases: Int, edge: Float, long: Boolean, scratch: Int) {
+    /**
+     * Organic FBM-driven ink abrasion on the printed title layer (replaces random geometric circles!).
+     * Ink rubs off naturally along the left/right spine fold ridges and where thumbs grip the middle of the cassette.
+     */
+    private fun wearInkOrganic(x: Canvas, W: Float, H: Float, seedF: Float, intensity: Float) {
+        if (intensity <= 0.08f) return
+        val erase = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+            color = Color.BLACK
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        // Fine fibrous print micro-flaking concentrated near fold creases & handling zones (irregular short fiber strokes, NEVER circles)
+        val count = (45 + (intensity * 130f).toInt()).coerceIn(30, 240)
+        for (i in 0 until count) {
+            val u = nh(i * 17 + 5, seedF.toInt())
+            val v = nh(i * 31 + 11, seedF.toInt() + 7)
+            // Bias X toward left/right edges or subtle horizontal crease bands
+            val px = if (i % 3 == 0) {
+                if (u < 0.5f) u * 2f * (W * 0.24f) else W - (u - 0.5f) * 2f * (W * 0.24f)
+            } else {
+                u * W
+            }
+            val py = 56f + v * (H - 110f)
+            val n = fbm(px * 0.09f + seedF, py * 0.045f + seedF * 0.3f, 3)
+            val thresh = (0.64f - intensity * 0.16f).coerceIn(0.42f, 0.72f)
+            if (n > thresh) {
+                val str = ((n - thresh) / (1f - thresh)).coerceIn(0f, 1f)
+                erase.alpha = (str * 195f).roundToInt().coerceIn(18, 210)
+                erase.strokeWidth = 0.22f + str * 0.55f
+                val ang = fbm(px * 0.05f, py * 0.05f + 9f, 2) * PI.toFloat()
+                val len = 0.45f + str * 2.1f
+                x.drawLine(
+                    px - cos(ang) * len * 0.5f,
+                    py - sin(ang) * len * 0.5f,
+                    px + cos(ang) * len * 0.5f,
+                    py + sin(ang) * len * 0.5f,
+                    erase,
+                )
+            }
+        }
+    }
+
+    /**
+     * Subtle organic paperboard aging: warm age patina pockets & fine branching fold-crease lines starting from the physical edges
+     * (ZERO saw-tooth zig-zag polygons and ZERO bright straight white scratch lines!).
+     */
+    private fun applyOrganicPaperboardAging(
+        x: Canvas,
+        W: Float,
+        H: Float,
+        r: () -> Float,
+        seedF: Float,
+        condition: Float,
+        isSpine: Boolean,
+        darkCover: Boolean,
+    ) {
+        // 1. Subtle warm paper oxidation / age patina pockets (MULTIPLY)
         val stainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
         }
-        for (i in 0 until stains) {
+        val stainCount = if (condition < 0.32f) 1 else 2
+        for (i in 0 until stainCount) {
             val sx = r() * W
             val sy = r() * H
-            val rad = max(W, H) * (0.12f + r() * 0.2f) + W * 0.3f
-            val a = 0.1f + r() * 0.16f
+            val rad = max(W, H) * (0.16f + r() * 0.22f)
+            val a = (0.05f + r() * 0.09f) * (0.5f + condition * 0.6f)
             stainPaint.shader = RadialGradient(
                 sx, sy, rad,
                 intArrayOf(
-                    mulWhiteColor(120, 78, 28, a),
-                    mulWhiteColor(120, 78, 28, a * 0.4f),
+                    mulWhiteColor(122, 84, 38, a),
+                    mulWhiteColor(122, 84, 38, a * 0.38f),
                     Color.WHITE,
                 ),
-                floatArrayOf(0f, 0.6f, 1f),
+                floatArrayOf(0f, 0.58f, 1f),
                 Shader.TileMode.CLAMP,
             )
             x.drawRect(0f, 0f, W, H, stainPaint)
         }
 
-        val warmPaint = Paint().apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-            color = Color.argb(15, 255, 236, 205)
+        // 2. Realistic cardboard stress micro-creases branching inward from the left/right vertical fold ridges or corners
+        val creaseCount = ((if (isSpine) 2f else 3f) + condition * (if (isSpine) 4.5f else 5.5f)).roundToInt()
+        val darkCrease = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
         }
-        x.drawRect(0f, 0f, W, H, warmPaint)
-
-        val creasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        for (i in 0 until creases) {
-            val horiz = if (long) r() < 0.85f else r() < 0.5f
-            val span = if (horiz) H else W
-            val p = 0.12f * span + r() * 0.76f * span
-            val t0 = r() * 0.5f
-            val t1 = min(1f, t0 + 0.3f + r() * 0.4f)
-            val path = Path()
-            var first = true
-            var t = t0
-            while (t <= t1) {
-                val a = t * (if (horiz) W else H)
-                val b = p + sin(t * 6f + r()) * 0.5f
-                val px = if (horiz) a else b
-                val py = if (horiz) b else a
-                if (first) { path.moveTo(px, py); first = false } else path.lineTo(px, py)
-                t += 0.05f
+        val lightCrease = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        for (i in 0 until creaseCount) {
+            val fromLeft = r() < (if (isSpine) 0.5f else 0.72f) // Front cover creases mostly start from the left spine hinge!
+            val nearCorner = r() < 0.42f
+            var cx = if (fromLeft) 0.4f else W - 0.4f
+            var cy = if (nearCorner) {
+                if (r() < 0.5f) 4f + r() * 24f else H - (4f + r() * 24f)
+            } else {
+                26f + r() * (H - 52f)
             }
-            creasePaint.color = Color.argb(77, 0, 0, 0)
-            creasePaint.strokeWidth = 0.55f
-            x.drawPath(path, creasePaint)
+            val reach = (if (isSpine) W * (0.18f + r() * 0.46f) else FWBranchReach(W, r)) * (0.65f + condition * 0.55f)
+            val dirX = if (fromLeft) 1f else -1f
+            var slopeY = (r() - 0.5f) * (if (nearCorner) 0.85f else 0.36f)
+            val steps = 8
+            val stepLen = reach / steps
+            val path = Path().apply { moveTo(cx, cy) }
+            for (s in 1..steps) {
+                val jitter = (fbm(s * 0.6f + seedF + i * 7f, cy * 0.08f, 2) - 0.45f) * 1.3f
+                cx += dirX * stepLen
+                cy += slopeY * stepLen + jitter
+                slopeY *= 0.92f
+                path.lineTo(cx, cy)
+            }
+            val alphaScale = (0.35f + condition * 0.65f)
+            darkCrease.strokeWidth = 0.32f + r() * 0.28f
+            darkCrease.color = Color.argb((58f * alphaScale).roundToInt().coerceIn(15, 85), 12, 8, 5)
+            x.drawPath(path, darkCrease)
+
             x.save()
-            x.translate(if (horiz) 0f else 0.7f, if (horiz) 0.7f else 0f)
-            creasePaint.color = Color.argb(82, 255, 240, 210)
-            creasePaint.strokeWidth = 0.45f
-            x.drawPath(path, creasePaint)
+            x.translate(0f, 0.45f)
+            lightCrease.strokeWidth = 0.26f + r() * 0.22f
+            val hiAlpha = if (darkCover) (72f * alphaScale) else (54f * alphaScale)
+            lightCrease.color = Color.argb(hiAlpha.roundToInt().coerceIn(16, 92), 236, 224, 198)
+            x.drawPath(path, lightCrease)
             x.restore()
         }
-
-        edges(x, W, H, r, edge)
-
-        val scrPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeCap = Paint.Cap.ROUND
-            style = Paint.Style.STROKE
-        }
-        for (i in 0 until scratch) {
-            val sx = r() * W
-            val sy = r() * H
-            val l = 2f + r() * (if (long) 14f else 30f)
-            scrPaint.color = Color.argb(((0.12f + r() * 0.2f) * 255).toInt(), 255, 248, 230)
-            scrPaint.strokeWidth = 0.2f + r() * 0.3f
-            x.drawLine(sx, sy, sx + (r() - 0.5f) * l * 0.35f, sy + l * (if (r() < 0.5f) 1f else -1f), scrPaint)
-        }
     }
 
-    private fun edges(x: Canvas, W: Float, H: Float, r: () -> Float, k: Float) {
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.argb(242, 206, 188, 150)
-        }
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.3f
-            color = Color.argb(102, 70, 48, 25)
-        }
-        for (side in 0 until 4) {
-            val horiz = side < 2
-            val len = if (horiz) W else H
-            val maxD = if (horiz) k * 1.6f else k * 0.7f
-            val path = Path()
-            var first = true
-            var p = 0f
-            while (p <= len) {
-                val d = r().pow(2.4f) * maxD * (if (r() < 0.04f) 2.4f else 1f) + 0.15f
-                val ptX = when (side) {
-                    0, 1 -> p
-                    2 -> d
-                    else -> W - d
-                }
-                val ptY = when (side) {
-                    0 -> d
-                    1 -> H - d
-                    else -> p
-                }
-                if (first) { path.moveTo(ptX, ptY); first = false } else path.lineTo(ptX, ptY)
-                p += 1.2f
-            }
-            when (side) {
-                0 -> { path.lineTo(W, 0f); path.lineTo(0f, 0f) }
-                1 -> { path.lineTo(W, H); path.lineTo(0f, H) }
-                2 -> { path.lineTo(0f, H); path.lineTo(0f, 0f) }
-                else -> { path.lineTo(W, H); path.lineTo(W, 0f) }
-            }
-            path.close()
-            x.drawPath(path, fillPaint)
-            x.drawPath(path, strokePaint)
-        }
-    }
+    private fun FWBranchReach(W: Float, r: () -> Float): Float = 7f + r() * min(26f, W * 0.18f)
 
+    /**
+     * Per-pixel physical paperboard finish at full 3x resolution:
+     * 1. Pressed cardboard fiber texture + fine offset halftone micro-grain (replaces harsh TV-static noise!).
+     * 2. Continuous fractal anatomical friction wear strictly where fingers, shelves, and neighboring tapes rub:
+     *    - Vertical fold ridges (left & right spine creases),
+     *    - Softly crushed/blunted 4 corners,
+     *    - Top finger-pull rim & bottom shelf-friction rim.
+     *    Exposes 2 realistic paperboard layers: matte delaminated white-grey paper undercoat -> warm fibrous grey-kraft cardboard core.
+     * 3. Satin laminate reflection variation (intact coated areas catch soft sheen; scuffed/fibrous areas turn dead-matte).
+     * 4. True non-rectangular physical slipcase silhouette (transparent rounded/blunted corners, subtle organic edge bowing,
+     *    and on ~76% of spines, the iconic dark bottom circular thumb-notch cutout revealing the black VHS cassette shell inside!).
+     */
     private fun getNoiseTable(): IntArray {
         noiseBytes?.let { return it }
         return synchronized(this) {
@@ -1340,62 +2034,215 @@ class VhsArtEngine(
         }
     }
 
-    private fun grain(bmp: Bitmap, r: () -> Float, amt: Float) {
-        val table = getNoiseTable()
-        val ox = floor(r() * 256f).toInt() and 255
-        val oy = floor(r() * 256f).toInt() and 255
-        val ga = (min(1f, amt / 42f) * 255f).roundToInt().coerceIn(0, 255)
-        val invGa = 255 - ga
+    private fun finalizePhysicalSlipcaseBitmap(
+        bmp: Bitmap,
+        seedF: Float,
+        condition: Float,
+        isSpine: Boolean,
+        hasBottomThumbNotch: Boolean,
+    ) {
         val w = bmp.width
         val h = bmp.height
+        val wf = w.toFloat()
+        val hf = h.toFloat()
         val px = IntArray(w * h)
         bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val table = getNoiseTable()
+        val ox = (seedF * 13f).toInt() and 255
+        val oy = (seedF * 29f).toInt() and 255
+
+        // Corner blunting radii in pixels (at 3x scale: ~5.5px..12.5px -> ~1.8dp..4.2dp, varied individually per corner!)
+        val baseCorner = (if (isSpine) 5.2f else 6.0f) + condition * 5.8f
+        val rTL = baseCorner * (0.82f + 0.36f * nh(11, seedF.toInt()))
+        val rTR = baseCorner * (0.82f + 0.36f * nh(23, seedF.toInt()))
+        val rBL = baseCorner * (0.88f + 0.38f * nh(37, seedF.toInt()))
+        val rBR = baseCorner * (0.88f + 0.38f * nh(53, seedF.toInt()))
+
+        // Bottom semicircular thumb-notch cutout parameters (revealing the dark ABS plastic VHS cassette shell tucked inside!)
+        val notchCenterX = wf * 0.50f
+        val notchCenterY = hf + wf * 0.09f
+        val notchRadius = wf * 0.31f // spans ~60% of spine width at the very bottom, just like real cardboard slipcases
+
         for (py in 0 until h) {
-            val rowNoiseOffset = ((py + oy) and 255) shl 8
+            val yf = py.toFloat()
+            val yLog = yf / 3f
+            val hLog = hf / 3f
+
+            // Subtle organic cardboard side-edge bowing (0.0 .. ~1.35px inward deformation from decades of handling, zero sharp steps)
+            val bowL = (fbm(0.7f + seedF, yLog * 0.032f + seedF, 3) - 0.32f).coerceAtLeast(0f) * (0.5f + condition * 1.45f)
+            val bowR = (fbm(9.3f + seedF, yLog * 0.032f + seedF * 1.7f, 3) - 0.32f).coerceAtLeast(0f) * (0.5f + condition * 1.45f)
+
             val rowOffset = py * w
+            val rowNoiseA = ((py + oy) and 255) shl 8
+            val rowNoiseB = (((py shr 1) + oy) and 255) shl 8
+
             for (pxIdx in 0 until w) {
+                val xf = pxIdx.toFloat()
+                val xLog = xf / 3f
+                val wLog = wf / 3f
+
+                // --- A. Physical Slipcase Silhouette Signed Distance (soft blunted corners + organic edge bow) ---
+                val effLeft = bowL
+                val effRight = (wf - 1f) - bowR
+                val topBow = (fbm(xLog * 0.055f + seedF, 1.3f, 2) - 0.36f).coerceAtLeast(0f) * (0.4f + condition * 1.2f)
+                val botBow = (fbm(xLog * 0.055f + seedF, 8.9f, 2) - 0.36f).coerceAtLeast(0f) * (0.5f + condition * 1.3f)
+                val effTop = topBow
+                val effBot = (hf - 1f) - botBow
+
+                var edgeAlpha = 1f
+                // Check outer bowed edges & 4 rounded/crushed corners with 1.25px anti-aliased feathering
+                val cornerR = when {
+                    xf < wf * 0.5f && yf < hf * 0.5f -> rTL
+                    xf >= wf * 0.5f && yf < hf * 0.5f -> rTR
+                    xf < wf * 0.5f -> rBL
+                    else -> rBR
+                }
+                val innerLeft = effLeft + cornerR
+                val innerRight = effRight - cornerR
+                val innerTop = effTop + cornerR
+                val innerBot = effBot - cornerR
+
+                val dxCorner = when {
+                    xf < innerLeft -> innerLeft - xf
+                    xf > innerRight -> xf - innerRight
+                    else -> 0f
+                }
+                val dyCorner = when {
+                    yf < innerTop -> innerTop - yf
+                    yf > innerBot -> yf - innerBot
+                    else -> 0f
+                }
+                val signedOut = if (dxCorner > 0f && dyCorner > 0f) {
+                    kotlin.math.sqrt(dxCorner * dxCorner + dyCorner * dyCorner) - cornerR
+                } else {
+                    maxOf(effLeft - xf, xf - effRight, effTop - yf, yf - effBot)
+                }
+
+                if (signedOut >= 0.75f) {
+                    px[rowOffset + pxIdx] = 0x00000000
+                    continue
+                } else if (signedOut > -0.65f) {
+                    edgeAlpha = (1f - (signedOut + 0.65f) / 1.40f).coerceIn(0f, 1f)
+                }
+
+                // --- B. Optional Bottom Thumb-Notch Cutout (showing dark textured ABS VHS cassette inside the sleeve!) ---
+                if (isSpine && hasBottomThumbNotch && yf > hf - notchRadius * 1.15f) {
+                    val ndx = xf - notchCenterX
+                    val ndy = yf - notchCenterY
+                    val nDist = kotlin.math.sqrt(ndx * ndx + ndy * ndy)
+                    if (nDist < notchRadius - 1.4f) {
+                        // Inside the cutout: dark charcoal ABS plastic VHS tape shell sitting inside the slipcase!
+                        val plasticTex = (table[rowNoiseA or ((pxIdx + ox) and 255)] - 128) * 0.045f
+                        // Inner cardboard thickness shadow cast onto the black plastic cassette
+                        val rimShadow = ((notchRadius - nDist) / 7.5f).coerceIn(0f, 1f)
+                        val basePl = (14f + rimShadow * 16f + plasticTex).roundToInt().coerceIn(8, 36)
+                        // Tiny horizontal plastic mold seam on cassette bottom
+                        val seamBoost = if (abs(yf - (hf - 7f)) < 1.1f) 9 else 0
+                        val pr = (basePl + seamBoost).coerceIn(6, 44)
+                        val pg = (basePl + seamBoost).coerceIn(6, 44)
+                        val pb = (basePl + 2 + seamBoost).coerceIn(8, 48)
+                        val aInt = (edgeAlpha * 255f).roundToInt().coerceIn(0, 255)
+                        px[rowOffset + pxIdx] = (aInt shl 24) or (pr shl 16) or (pg shl 8) or pb
+                        continue
+                    } else if (nDist < notchRadius + 2.2f) {
+                        // Beveled raw cardboard die-cut rim around the thumb notch!
+                        val rimT = (1f - abs(nDist - notchRadius) / 2.2f).coerceIn(0f, 1f)
+                        val orig = px[rowOffset + pxIdx]
+                        val fiberN = fbm(xLog * 0.55f + seedF, yLog * 0.55f, 2)
+                        val kr = (194f + fiberN * 32f).coerceIn(165f, 232f)
+                        val kg = (178f + fiberN * 30f).coerceIn(150f, 214f)
+                        val kb = (148f + fiberN * 26f).coerceIn(122f, 184f)
+                        val mix = (rimT * 0.82f).coerceIn(0f, 1f)
+                        val rr = (Color.red(orig) * (1f - mix) + kr * mix).roundToInt().coerceIn(0, 255)
+                        val rg = (Color.green(orig) * (1f - mix) + kg * mix).roundToInt().coerceIn(0, 255)
+                        val rb = (Color.blue(orig) * (1f - mix) + kb * mix).roundToInt().coerceIn(0, 255)
+                        val aInt = (edgeAlpha * 255f).roundToInt().coerceIn(0, 255)
+                        px[rowOffset + pxIdx] = (aInt shl 24) or (rr shl 16) or (rg shl 8) or rb
+                        continue
+                    }
+                }
+
                 val c = px[rowOffset + pxIdx]
-                val s = table[rowNoiseOffset or ((pxIdx + ox) and 255)]
-                val dr = (c shr 16) and 0xFF
-                val dg = (c shr 8) and 0xFF
-                val db = c and 0xFF
-                val or = if (dr < 128) (2 * dr * s) / 255 else 255 - (2 * (255 - dr) * (255 - s)) / 255
-                val og = if (dg < 128) (2 * dg * s) / 255 else 255 - (2 * (255 - dg) * (255 - s)) / 255
-                val ob = if (db < 128) (2 * db * s) / 255 else 255 - (2 * (255 - db) * (255 - s)) / 255
-                val rr = (dr * invGa + or * ga) / 255
-                val rg = (dg * invGa + og * ga) / 255
-                val rb = (db * invGa + ob * ga) / 255
-                px[rowOffset + pxIdx] = (c and 0xFF000000.toInt()) or (rr shl 16) or (rg shl 8) or rb
+                var cr = ((c shr 16) and 0xFF).toFloat()
+                var cg = ((c shr 8) and 0xFF).toFloat()
+                var cb = (c and 0xFF).toFloat()
+
+                // --- C. Anatomical Fractal Paperboard Friction Wear (fold ridges, corners, top finger pull & bottom shelf rub) ---
+                val dLeft = (xf - effLeft).coerceAtLeast(0f) / 3f
+                val dRight = (effRight - xf).coerceAtLeast(0f) / 3f
+                val dTop = (yf - effTop).coerceAtLeast(0f) / 3f
+                val dBot = (effBot - yf).coerceAtLeast(0f) / 3f
+                val dSide = if (isSpine) min(dLeft, dRight) else min(dLeft * 0.85f, min(dRight * 1.15f, min(dTop, dBot)))
+
+                // Multi-scale organic FBM + directional paper-fiber noise (NO saw-tooth steps!)
+                val fMacro = fbm(xLog * 0.045f + seedF, yLog * 0.026f + seedF * 0.7f, 3) // 0..0.88 large wear patches along the fold
+                val fMed = fbm(xLog * 0.22f + seedF * 1.9f, yLog * 0.16f + seedF, 3)      // medium flaking contour
+                val fFibers = vnz(xLog * 1.35f + seedF, yLog * 0.65f)                      // fine fuzzy cardboard pulp fibers
+
+                // Proximity profiles in logical units
+                val foldProx = kotlin.math.exp((-dSide / (0.85f + condition * 1.55f)).toDouble()).toFloat()
+                val topBotProx = max(
+                    kotlin.math.exp((-dTop / (0.75f + condition * 1.35f)).toDouble()).toFloat() * 0.92f,
+                    kotlin.math.exp((-dBot / (0.95f + condition * 1.65f)).toDouble()).toFloat() * 1.08f,
+                )
+                val cornerDistLog = min(
+                    min(kotlin.math.hypot(dLeft.toDouble(), dTop.toDouble()), kotlin.math.hypot(dRight.toDouble(), dTop.toDouble())),
+                    min(kotlin.math.hypot(dLeft.toDouble(), dBot.toDouble()), kotlin.math.hypot(dRight.toDouble(), dBot.toDouble())),
+                ).toFloat()
+                val cornerProx = kotlin.math.exp((-cornerDistLog / (1.8f + condition * 2.9f)).toDouble()).toFloat()
+
+                val rawPotential = max(foldProx * 0.95f, max(topBotProx * 0.92f, cornerProx * 1.28f))
+                val organicField = fMacro * 0.54f + fMed * 0.30f + fFibers * 0.16f
+                val wearAmount = ((rawPotential * (0.42f + organicField * 1.18f) - (0.44f - condition * 0.17f)) * 2.35f)
+                    .coerceIn(0f, 1f)
+
+                // Occasional subtle surface scuff patch inside the face on heavily rented tapes
+                val faceScuff = if (condition > 0.45f) {
+                    val scN = fbm(xLog * 0.07f + seedF * 3.1f, yLog * 0.04f + 11f, 3)
+                    ((scN - (0.77f - condition * 0.08f)) * 2.6f).coerceIn(0f, 0.34f)
+                } else 0f
+
+                val totalScuff = max(wearAmount, faceScuff)
+
+                if (totalScuff > 0.005f) {
+                    // Two-stage real cardboard delamination:
+                    // Stage 1 (outer scuff): printed ink rubs off revealing soft off-white/cool-grey paper undercoat (#DDD6C6)
+                    // Stage 2 (deep corner/fold rub): undercoat wears into warm grey-kraft pressed pulp fibers (#A99B82)
+                    val deepCore = ((wearAmount - 0.52f) / 0.48f).coerceIn(0f, 1f)
+                    val fibTint = (fFibers - 0.5f) * 22f
+                    val paperR = (218f * (1f - deepCore) + 166f * deepCore + fibTint).coerceIn(135f, 240f)
+                    val paperG = (210f * (1f - deepCore) + 153f * deepCore + fibTint * 0.92f).coerceIn(125f, 232f)
+                    val paperB = (193f * (1f - deepCore) + 130f * deepCore + fibTint * 0.82f).coerceIn(105f, 215f)
+
+                    val blend = (totalScuff * 0.90f).coerceIn(0f, 0.93f)
+                    cr = cr * (1f - blend) + paperR * blend
+                    cg = cg * (1f - blend) + paperG * blend
+                    cb = cb * (1f - blend) + paperB * blend
+                }
+
+                // --- D. Pressed Paperboard Fiber Texture + Satin Laminate Sheen (NO harsh digital TV static!) ---
+                // Combine soft low-frequency paper pulp grain (2x scale) + subtle halftone print dot (1x scale), attenuated on intact areas
+                val pulpS = table[rowNoiseB or (((pxIdx shr 1) + ox) and 255)] // smooth 2px paper fiber
+                val printS = table[rowNoiseA or ((pxIdx + ox) and 255)]        // fine 1px print micro-dot
+                // Worn exposed cardboard fibers have slightly rougher tactile grain; intact satin laminate is much smoother!
+                val fiberRoughness = 0.055f + totalScuff * 0.085f
+                val paperDelta = ((pulpS - 128) * 0.72f + (printS - 128) * 0.28f) * fiberRoughness
+
+                // Subtle satin laminate sheen wave on intact glossy areas (completely disappears where scuffed to matte paper!)
+                val intactMask = (1f - totalScuff * 1.6f).coerceIn(0f, 1f)
+                val sheenWave = if (intactMask > 0.05f) {
+                    val sw = sin((xLog * 0.09f + yLog * 0.032f + seedF * 0.2f)) * 0.5f + 0.5f
+                    sw.pow(3.2f) * 7.5f * intactMask
+                } else 0f
+
+                val outR = (cr + paperDelta + sheenWave).roundToInt().coerceIn(0, 255)
+                val outG = (cg + paperDelta + sheenWave * 0.97f).roundToInt().coerceIn(0, 255)
+                val outB = (cb + paperDelta + sheenWave * 0.92f).roundToInt().coerceIn(0, 255)
+                val aInt = (edgeAlpha * 255f).roundToInt().coerceIn(0, 255)
+                px[rowOffset + pxIdx] = (aInt shl 24) or (outR shl 16) or (outG shl 8) or outB
             }
         }
         bmp.setPixels(px, 0, w, 0, 0, w, h)
-    }
-
-    private fun wearInk(x: Canvas, W: Float, H: Float, r: () -> Float, n: Int, cracks: Int) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-            color = Color.BLACK
-        }
-        p.style = Paint.Style.FILL
-        for (i in 0 until n) {
-            p.alpha = ((0.4f + r() * 0.6f) * 255).toInt()
-            x.drawCircle(r() * W, r() * H, 0.15f + r() * r() * 0.9f, p)
-        }
-        p.style = Paint.Style.STROKE
-        for (k in 0 until cracks) {
-            var px = r() * W
-            var py = r() * H
-            p.alpha = 230
-            p.strokeWidth = 0.25f + r() * 0.35f
-            val path = Path().apply { moveTo(px, py) }
-            val steps = 6 + floor(r() * 6f).toInt()
-            for (j in 0 until steps) {
-                px += (r() - 0.5f) * 7f
-                py += (r() - 0.3f) * 9f
-                path.lineTo(px, py)
-            }
-            x.drawPath(path, p)
-        }
     }
 
     private fun tinyText(x: Canvas, t: String, cx: Float, y: Float, maxW: Float, size: Float, tf: Typeface, col: Int, al: Float) {

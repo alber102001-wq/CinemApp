@@ -1497,11 +1497,17 @@ private fun VhsTapeItem(
         )
     }
 
+    // Subtle organic height variation (+/- 1.2dp) among worn vintage cardboard slipcases
+    val tapeHeightDp = remember(film.id) {
+        val hVar = ((VhsCatalog.hashStr("${film.id}:h") % 25L).toFloat() / 24f - 0.5f) * 2.2f
+        (300f + hVar).dp
+    }
+
     Box(
         modifier = Modifier
             .padding(start = leftMarginUnits.dp, end = rightMarginUnits.dp)
             .width(spineWidthUnits.dp)
-            .height(300.dp)
+            .height(tapeHeightDp)
             .graphicsLayer {
                 alpha = dimAlpha
                 if (tiltAngle != 0f) {
@@ -1512,8 +1518,6 @@ private fun VhsTapeItem(
                     )
                 }
             }
-            .shadow(6.dp, RoundedCornerShape(1.5.dp))
-            .background(Color(0xFF241D17))
             .testTag("vhs_tape_${film.id}")
             .clickable(onClick = onClick),
     ) {
@@ -1530,6 +1534,7 @@ private fun VhsTapeItem(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clip(RoundedCornerShape(2.5.dp))
                     .background(Color(0xFF221B15))
                     .padding(horizontal = 2.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -1553,11 +1558,11 @@ private fun VhsTapeItem(
                 )
             }
         }
-        // Pure physical shadow occlusion ONLY (zero white/cream fog overlay!):
-        // Top ~10% sits in the shadow cast by the wooden shelf overhang above, and bottom 6% has contact AO on the plank.
+        // Pure physical shadow occlusion clipped to soft slipcase corners so worn rounded edges stay crisp!
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clip(RoundedCornerShape(2.5.dp))
                 .background(
                     Brush.verticalGradient(
                         0f to Color(0x54000000),

@@ -191,8 +191,7 @@ fun FilmDetailOverlay(
                                     val rad = Math.toRadians(angleDeg.toDouble())
                                     translationX = (-fwPx / 2f * cos(rad)).toFloat()
                                     rotationY = angleDeg - 90f
-                                }
-                                .background(Color(0xFF2A221B)),
+                                },
                         ) {
                             if (safeSpineImageBitmap != null) {
                                 Image(
@@ -200,6 +199,13 @@ fun FilmDetailOverlay(
                                     contentDescription = "Lomo de ${film.title}",
                                     contentScale = ContentScale.FillBounds,
                                     modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0xFF2A221B)),
                                 )
                             }
                         }
@@ -215,9 +221,7 @@ fun FilmDetailOverlay(
                                     val rad = Math.toRadians(angleDeg.toDouble())
                                     translationX = (dwPx / 2f * sin(rad)).toFloat()
                                     rotationY = angleDeg
-                                }
-                                .shadow(24.dp)
-                                .background(Color(0xFF1A1512)),
+                                },
                         ) {
                             if (safeFrontImageBitmap != null) {
                                 Image(
@@ -228,7 +232,11 @@ fun FilmDetailOverlay(
                                 )
                             } else {
                                 Box(
-                                    modifier = Modifier.fillMaxSize().padding(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0xFF1A1512))
+                                        .padding(12.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
