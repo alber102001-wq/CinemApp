@@ -123,7 +123,7 @@ class SocialRepository(
     }
 
     suspend fun searchProfiles(query: String, currentUserId: String): Result<List<UserProfile>> {
-        val q = query.trim().removePrefix("@").lowercase()
+        val q = query.trim().removePrefix("@").lowercase().take(40)
         if (q.length < 2) return Result.success(emptyList())
         return try {
             val end = "$q\uf8ff"

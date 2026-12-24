@@ -68,11 +68,13 @@ service cloud.firestore {
                          'bio', 'avatarColor', 'photoBase64', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
                        ]) &&
                        (!('photoBase64' in incoming()) || incoming().photoBase64 == null ||
-                         (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000)) &&
+                         (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000 &&
+                           (incoming().photoBase64 == '' || incoming().photoBase64.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')))) &&
                        incoming().userId == userId &&
                        incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
                        incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
-                       incoming().handleLower is string && incoming().handleLower.size() >= 3 && incoming().handleLower.size() <= 30 &&
+                       incoming().handleLower is string && incoming().handleLower.size() == incoming().handle.size() &&
+                       incoming().handleLower.matches('^[a-z0-9_.]+$') &&
                        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
                        incoming().displayNameLower is string && incoming().displayNameLower.size() >= 1 && incoming().displayNameLower.size() <= 60 &&
                        incoming().bio is string && incoming().bio.size() <= 160 &&
@@ -89,12 +91,14 @@ service cloud.firestore {
                          'bio', 'avatarColor', 'photoBase64', 'isPublic', 'movieCount', 'tvCount', 'createdAt', 'updatedAt'
                        ]) &&
                        (!('photoBase64' in incoming()) || incoming().photoBase64 == null ||
-                         (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000)) &&
+                         (incoming().photoBase64 is string && incoming().photoBase64.size() <= 100000 &&
+                           (incoming().photoBase64 == '' || incoming().photoBase64.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')))) &&
                        incoming().userId == existing().userId &&
                        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
                        incoming().handle is string && incoming().handle.size() >= 3 && incoming().handle.size() <= 30 &&
                        incoming().handle.matches('^[a-zA-Z0-9_.]+$') &&
-                       incoming().handleLower is string && incoming().handleLower.size() >= 3 && incoming().handleLower.size() <= 30 &&
+                       incoming().handleLower is string && incoming().handleLower.size() == incoming().handle.size() &&
+                       incoming().handleLower.matches('^[a-z0-9_.]+$') &&
                        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
                        incoming().displayNameLower is string && incoming().displayNameLower.size() >= 1 && incoming().displayNameLower.size() <= 60 &&
                        incoming().bio is string && incoming().bio.size() <= 160 &&
@@ -123,6 +127,7 @@ service cloud.firestore {
     match /users/{userId}/following/{targetId} {
       allow get, list: if isOwner(userId);
       allow create: if isSignedIn() &&
+                       isValidId(targetId) &&
                        targetId != userId &&
                        incoming().keys().hasAll(['targetId', 'handle', 'displayName', 'avatarColor', 'addedAt']) &&
                        incoming().keys().hasOnly(['targetId', 'handle', 'displayName', 'avatarColor', 'addedAt']) &&
@@ -142,6 +147,7 @@ service cloud.firestore {
     match /users/{userId}/friendRequests/{requesterId} {
       allow get, list: if isOwner(userId) || isOwner(requesterId);
       allow create: if isOwner(requesterId) &&
+                       isValidId(requesterId) &&
                        requesterId != userId &&
                        incoming().keys().hasAll(['requesterId', 'handle', 'displayName', 'avatarColor', 'createdAt']) &&
                        incoming().keys().hasOnly(['requesterId', 'handle', 'displayName', 'avatarColor', 'createdAt']) &&

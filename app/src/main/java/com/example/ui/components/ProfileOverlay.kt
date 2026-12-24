@@ -706,16 +706,28 @@ fun ProfileAvatarBadge(
     val bgHex = UserProfile.AVATAR_COLORS[colorIndex.coerceIn(0, UserProfile.AVATAR_COLORS.lastIndex)]
     val initial = displayName.trim().firstOrNull()?.uppercase() ?: "C"
     val photoBitmap = remember(photoBase64) {
-        if (photoBase64.isNullOrBlank() || !photoBase64.startsWith("data:image/", ignoreCase = true)) {
-            null
-        } else {
-            runCatching {
-                val comma = photoBase64.indexOf(',')
-                val b64 = if (comma >= 0) photoBase64.substring(comma + 1) else photoBase64
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrNull()
-        }
+            if (photoBase64.isNullOrBlank() ||
+                photoBase64.length > 100_000 ||
+                !photoBase64.startsWith("data:image/", ignoreCase = true)
+            ) {
+                null
+            } else {
+                runCatching {
+                    val comma = photoBase64.indexOf(',')
+                    val b64 = if (comma >= 0) photoBase64.substring(comma + 1) else photoBase64
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    if (bytes.isEmpty() || bytes.size > 80_000) return@runCatching null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                    var sample = 1
+                    while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) {
+                        sample *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+                }.getOrNull()
+            }
     }
     Box(
         modifier = Modifier

@@ -177,17 +177,17 @@ class VhsArtEngine(
             return@withContext WoodTextures(cachedWp, cachedWt, cachedWpo, cachedWk)
         }
 
-        val wp = cachedWp ?: generateWoodTexture(1200, 46, vertical = false, seed = 3, dark = 1f, nails = true).also {
-            storage.saveCachedBitmap(fWp, it, Bitmap.CompressFormat.JPEG, 90)
+        val wp = cachedWp ?: generateWoodTexture(1200, 46, vertical = false, seed = 3, dark = 0.86f, nails = false).also {
+            storage.saveCachedBitmap(fWp, it, Bitmap.CompressFormat.JPEG, 92)
         }
-        val wt = cachedWt ?: generateWoodTexture(1200, 52, vertical = false, seed = 5, dark = 1f, nails = true).also {
-            storage.saveCachedBitmap(fWt, it, Bitmap.CompressFormat.JPEG, 90)
+        val wt = cachedWt ?: generateWoodTexture(1200, 52, vertical = false, seed = 5, dark = 0.88f, nails = false).also {
+            storage.saveCachedBitmap(fWt, it, Bitmap.CompressFormat.JPEG, 92)
         }
-        val wpo = cachedWpo ?: generateWoodTexture(52, 900, vertical = true, seed = 7, dark = 1f, nails = true).also {
-            storage.saveCachedBitmap(fWpo, it, Bitmap.CompressFormat.JPEG, 90)
+        val wpo = cachedWpo ?: generateWoodTexture(52, 900, vertical = true, seed = 7, dark = 0.82f, nails = false).also {
+            storage.saveCachedBitmap(fWpo, it, Bitmap.CompressFormat.JPEG, 92)
         }
-        val wk = cachedWk ?: generateWoodTexture(360, 360, vertical = true, seed = 9, dark = 0.3f, nails = false).also {
-            storage.saveCachedBitmap(fWk, it, Bitmap.CompressFormat.JPEG, 90)
+        val wk = cachedWk ?: generateWoodTexture(360, 360, vertical = true, seed = 9, dark = 0.26f, nails = false).also {
+            storage.saveCachedBitmap(fWk, it, Bitmap.CompressFormat.JPEG, 92)
         }
         WoodTextures(wp, wt, wpo, wk)
     }
@@ -246,19 +246,17 @@ class VhsArtEngine(
             for (px in 0 until w) {
                 val u = if (vertical) py.toFloat() else px.toFloat()
                 val v = if (vertical) px.toFloat() else py.toFloat()
-                val warp = fbm(u * 0.0045f + seedF, v * 0.025f + seedF, 4) * 7f
-                val ring = sin(v * 0.16f + warp * 3.2f + seedF * 9f) * 0.5f + 0.5f
-                val streak = fbm(u * 0.018f + seedF * 3f, v * 1.1f, 3)
-                val fine = vnz(u * 0.35f, v * 2.2f)
-                val pores = if (vnz(u * 1.3f, v * 0.55f) > 0.86f) 1f else 0f
-                val t = 0.22f + 0.38f * ring + 0.28f * streak + 0.12f * fine - pores * 0.14f
-                val gray = max(0f, (fbm(u * 0.006f + seedF * 5f, v * 0.01f + seedF, 3) - 0.38f) * 1.1f)
-                var cr = 44f + t * 118f
-                var cg = 27f + t * 78f
-                var cb = 16f + t * 50f
-                cr = cr * (1f - gray * 0.5f) + 56f * gray
-                cg = cg * (1f - gray * 0.5f) + 52f * gray
-                cb = cb * (1f - gray * 0.5f) + 49f * gray
+                // Smooth architectural walnut grain: long organic cathedral waves, fine pores, satin tone
+                val warp = fbm(u * 0.0028f + seedF, v * 0.018f + seedF, 4) * 5.2f
+                val cathedral = sin(v * 0.11f + warp * 2.4f + seedF * 7f) * 0.5f + 0.5f
+                val streak = fbm(u * 0.011f + seedF * 3f, v * 0.75f, 3)
+                val micro = vnz(u * 0.24f, v * 1.6f)
+                val pores = if (vnz(u * 0.95f, v * 0.45f) > 0.89f) 1f else 0f
+                val t = 0.26f + 0.34f * cathedral + 0.28f * streak + 0.12f * micro - pores * 0.09f
+                val toneVar = fbm(u * 0.004f + seedF * 5f, v * 0.009f + seedF, 3)
+                val cr = 46f + t * 88f + toneVar * 12f
+                val cg = 29f + t * 57f + toneVar * 8f
+                val cb = 19f + t * 37f + toneVar * 5f
                 val ri = (cr * dark).roundToInt().coerceIn(0, 255)
                 val gi = (cg * dark).roundToInt().coerceIn(0, 255)
                 val bi = (cb * dark).roundToInt().coerceIn(0, 255)
@@ -273,77 +271,38 @@ class VhsArtEngine(
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         paint.strokeCap = Paint.Cap.ROUND
 
-        // Cracks
+        // Delicate satin wood fibers (subtle micro-grain, no harsh cracks or knots)
         paint.style = Paint.Style.STROKE
-        for (i in 0 until max(1, (L / 160f).toInt())) {
-            var a = r() * L
-            val b = r() * T
-            val len = 40f + r() * 220f
-            var cb = b
-            val path = Path()
-            if (vertical) path.moveTo(b, a) else path.moveTo(a, b)
-            var s = 0f
-            while (s < len) {
-                cb += (r() - 0.5f) * 1.6f
-                a += 8f
-                if (vertical) path.lineTo(cb, a) else path.lineTo(a, cb)
-                s += 8f
-            }
-            paint.color = Color.argb(((0.5f + r() * 0.4f) * 255).toInt(), 8, 4, 2)
-            paint.strokeWidth = 0.8f + r() * 1.3f
-            x.drawPath(path, paint)
-        }
-
-        // Knots
-        paint.style = Paint.Style.FILL
-        for (i in 0 until max(1, (L / 420f).toInt())) {
-            val a = r() * L
-            val b = T * (0.25f + r() * 0.5f)
-            val rx = min(T * 0.4f, 10f + r() * 12f)
-            val ry = rx * 0.6f
-            val cx = if (vertical) b else a
-            val cy = if (vertical) a else b
-            var rad = 1f
-            while (rad > 0f) {
-                val erx = if (vertical) ry * rad + 2f else rx * rad + 2f
-                val ery = if (vertical) rx * rad + 2f else ry * rad + 2f
-                paint.color = Color.argb(204, (20 + rad * 40).toInt(), (11 + rad * 24).toInt(), (5 + rad * 12).toInt())
-                x.drawOval(RectF(cx - erx, cy - ery, cx + erx, cy + ery), paint)
-                rad -= 0.18f
-            }
-        }
-
-        // Fine grain lines
-        paint.style = Paint.Style.STROKE
-        for (i in 0 until (L / 6f).toInt()) {
+        for (i in 0 until (L / 9f).toInt()) {
             val a = r() * L
             val b = r() * T
-            val l = 3f + r() * 26f
+            val l = 10f + r() * 44f
+            val drift = (r() - 0.5f) * 1.4f
             val x1 = if (vertical) b else a
             val y1 = if (vertical) a else b
-            val x2 = if (vertical) b + (r() - 0.5f) * 3f else a + l
-            val y2 = if (vertical) a + l else b + (r() - 0.5f) * 3f
-            paint.color = if (r() < 0.55f) {
-                Color.argb(((0.08f + r() * 0.14f) * 255).toInt(), 200, 165, 120)
+            val x2 = if (vertical) b + drift else a + l
+            val y2 = if (vertical) a + l else b + drift
+            paint.color = if (r() < 0.48f) {
+                Color.argb(((0.04f + r() * 0.07f) * 255).toInt(), 220, 185, 145)
             } else {
-                Color.argb(((0.12f + r() * 0.2f) * 255).toInt(), 0, 0, 0)
+                Color.argb(((0.06f + r() * 0.11f) * 255).toInt(), 12, 6, 3)
             }
-            paint.strokeWidth = 0.5f + r() * 0.8f
+            paint.strokeWidth = 0.45f + r() * 0.6f
             x.drawLine(x1, y1, x2, y2, paint)
         }
 
-        // Multiply radial dark stains (opaque Color.WHITE outside radius so alpha is preserved)
+        // Soft organic tonal variation (satin oil finish depth)
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
-        for (i in 0 until max(2, (L / 220f).toInt())) {
+        for (i in 0 until max(2, (L / 280f).toInt())) {
             val sx = r() * w
             val sy = r() * h
-            val rad = 20f + r() * 70f
-            val alpha = 0.25f + r() * 0.25f
+            val rad = 36f + r() * 90f
+            val alpha = 0.08f + r() * 0.10f
             paint.shader = RadialGradient(
                 sx, sy, rad,
-                mulWhiteColor(40, 22, 10, alpha),
+                mulWhiteColor(48, 30, 18, alpha),
                 Color.WHITE,
                 Shader.TileMode.CLAMP,
             )
@@ -352,16 +311,13 @@ class VhsArtEngine(
         paint.shader = null
         paint.xfermode = null
 
-        // Nail heads
         if (nails) {
             for (a in listOf(10f, L - 10f)) {
                 val nb = T / 2f + (r() - 0.5f) * T * 0.3f
                 val cx = if (vertical) nb else a
                 val cy = if (vertical) a else nb
                 paint.color = Color.parseColor("#14100c")
-                x.drawCircle(cx, cy, 3.2f, paint)
-                paint.color = Color.argb(128, 180, 150, 110)
-                x.drawCircle(cx - 0.8f, cy - 0.8f, 1.2f, paint)
+                x.drawCircle(cx, cy, 2.4f, paint)
             }
         }
         return bmp

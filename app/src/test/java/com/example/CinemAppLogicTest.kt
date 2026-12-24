@@ -302,9 +302,10 @@ class CinemAppLogicTest {
         assertTrue(com.example.data.AppUpdater.compareVersions("1.2", "1.1") > 0)
         assertTrue(com.example.data.AppUpdater.compareVersions("1.10", "1.2") > 0)
         assertEquals(0, com.example.data.AppUpdater.compareVersions("1.2", "1.2"))
-        assertTrue(com.example.data.AppUpdater.isTrustedGithubUrl("https://github.com/alber102001-wq/CinemApp/releases/download/v1.2-beta/app-release.apk"))
-        assertTrue(com.example.data.AppUpdater.isTrustedGithubUrl("https://objects.githubusercontent.com/github-production-release-asset/123/app.apk"))
-        assertFalse(com.example.data.AppUpdater.isTrustedGithubUrl("http://github.com/evil.apk"))
-        assertFalse(com.example.data.AppUpdater.isTrustedGithubUrl("https://evil.example.com/app.apk"))
+        assertTrue(com.example.data.AppUpdater.isTrustedReleaseAssetUrl("https://github.com/alber102001-wq/CinemApp/releases/download/v1.2-beta/app-release.apk"))
+        assertFalse(com.example.data.AppUpdater.isTrustedReleaseAssetUrl("https://github.com/other-user/OtherRepo/releases/download/v1.0/app.apk"))
+        assertTrue(com.example.data.AppUpdater.isTrustedGithubCdnOrRepoUrl("https://objects.githubusercontent.com/github-production-release-asset/123/app.apk"))
+        assertFalse(com.example.data.AppUpdater.isTrustedReleaseAssetUrl("http://github.com/alber102001-wq/CinemApp/releases/download/v1.2/evil.apk"))
+        assertFalse(com.example.data.AppUpdater.isTrustedGithubCdnOrRepoUrl("https://evil.example.com/app.apk"))
     }
 }
