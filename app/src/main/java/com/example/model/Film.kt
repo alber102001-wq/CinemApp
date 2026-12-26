@@ -366,7 +366,7 @@ data class TmdbDetailsResult(
 )
 
 object VhsCatalog {
-    const val ART_VERSION = 7 // crisp photographic slipcase fold ridges, sharp edge chipping, scotch tape, varied labels & rare motifs
+    const val ART_VERSION = 8 // remove bottom circle & triangle chips; photorealistic fractal-fibrous wear & 6 distinct VHS spine editions
     const val WOOD_VERSION = 6 // physically lit plaster wall + per-pixel exposed aged solid wood crown & planks (zero milky fog overlays)
     const val DEFAULT_AUTHOR = "Alberto Pérez Agúndez"
 
