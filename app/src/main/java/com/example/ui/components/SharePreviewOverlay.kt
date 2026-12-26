@@ -293,14 +293,16 @@ fun SharePreviewOverlay(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             val bmp = previewBitmap ?: return@CinemaPillButton
+                            // Copy synchronously on Main thread BEFORE opening share sheet so Android always commits clipboard!
+                            if (reviewDeepLink != null) {
+                                val cm = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("CinemApp", reviewDeepLink))
+                                Toast.makeText(context, "Enlace copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                            }
                             scope.launch {
                                 val shareText = if (target is SharePreviewTarget.FilmReview && reviewDeepLink != null) {
                                     "Mi reseña de «${target.film.title}» en CinemApp: $reviewDeepLink"
                                 } else null
-                                if (reviewDeepLink != null) {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("CinemApp", reviewDeepLink))
-                                }
                                 val intent = viewModel.shareBitmap(bmp, filename, shareText)
                                 if (intent != null) {
                                     runCatching {

@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -165,7 +168,12 @@ fun WrappedOverlay(
                 }
                 val fname = "cinemapp-wrapped-${yearLabel.lowercase()}-slide${currentSlide + 1}.png"
                 if (share) {
-                    val intent = viewModel.shareBitmap(bmp, fname, "Mi CinemApp Wrapped $yearLabel ($shareHandle)")
+                    val shareUrl = stats.topFilms.firstOrNull()?.let { viewModel.buildReviewShareUrl(it) }
+                        ?: "https://github.com/alber102001-wq/CinemApp/releases/latest"
+                    val cm = context.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("CinemApp", shareUrl))
+                    Toast.makeText(context, "Enlace copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                    val intent = viewModel.shareBitmap(bmp, fname, "Mi CinemApp Wrapped $yearLabel ($shareHandle): $shareUrl")
                     if (intent != null) {
                         runCatching {
                             context.startActivity(Intent.createChooser(intent, "Compartir CinemApp Wrapped"))
