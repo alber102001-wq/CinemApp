@@ -366,7 +366,7 @@ data class TmdbDetailsResult(
 )
 
 object VhsCatalog {
-    const val ART_VERSION = 6 // physical slipcase anatomy, soft corners, thumb notch, film motifs & fractal paperboard wear
+    const val ART_VERSION = 7 // crisp photographic slipcase fold ridges, sharp edge chipping, scotch tape, varied labels & rare motifs
     const val WOOD_VERSION = 6 // physically lit plaster wall + per-pixel exposed aged solid wood crown & planks (zero milky fog overlays)
     const val DEFAULT_AUTHOR = "Alberto Pérez Agúndez"
 

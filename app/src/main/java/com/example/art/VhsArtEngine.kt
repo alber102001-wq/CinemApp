@@ -763,9 +763,10 @@ class VhsArtEngine(
             layerBmp.recycle()
         }
 
-        val hasDet = img != null && (f.detail == true || (f.detail == null && rVals[7] < 0.58f))
-        // When there is no poster cutout medallion, ~62% of tapes get a bespoke illustrated film/genre motif (or ~28% get a small crest even with poster)
-        val wantsEmblem = (!hasDet && rVals[26] < 0.65f) || (hasDet && rVals[26] < 0.18f)
+        val hasDet = img != null && (f.detail == true || (f.detail == null && rVals[7] < 0.44f))
+        // Only ~12% of tapes without poster cutout get a small, tasteful film motif (or when the title matches an iconic keyword!)
+        val hasIconicKeyword = matchesIconicMotifKeyword(f.title)
+        val wantsEmblem = !hasDet && ((hasIconicKeyword && rVals[26] < 0.45f) || rVals[26] < 0.09f)
 
         if (hasDet) {
             val D = W - 6f
@@ -953,62 +954,68 @@ class VhsArtEngine(
         x.drawBitmap(titleLayer, null, RectF(0f, 0f, W, H), tlPaint)
         titleLayer.recycle()
 
-        // Credits / small print + occasional vintage distributor badge ("HI-FI STEREO", "PAL", studio rules)
+        // Credits / small print — varied vintage VHS layout styles so neighboring spines don't look like clones!
         val inkColor = Color.parseColor(if (dk) "#e9d9b3" else "#2a1a10")
         val oswaldTypeface = getTypeface(14)
-        val cast = f.cast.take(2)
-        cast.forEachIndexed { i, name ->
-            val ls = split2(name)
-            val y0 = if (cast.size == 1) 22f else 12f + i * 22f
-            ls.forEachIndexed { j, line ->
-                tinyText(x, line, W / 2f, y0 + j * 7f, W - 9f, 6.2f, oswaldTypeface, inkColor, 0.8f)
+        val cleanClassicLayout = rVals[31] < 0.42f // ~42% follow the clean Dune/Viernes13/LaOdisea layout (cast top, large title, VHS bottom)
+        val cast = f.cast.take(if (cleanClassicLayout) 3 else 2)
+        if (cleanClassicLayout && cast.isNotEmpty()) {
+            // Compact uppercase surname stack at top (just like CHALAMET / ZENDAYA / FERGUSON in the reference!)
+            val topY = 14f
+            val lineStep = 7.4f
+            cast.forEachIndexed { i, name ->
+                val surname = name.trim().uppercase().split("\\s+".toRegex()).lastOrNull().orEmpty()
+                if (surname.isNotBlank()) {
+                    tinyText(x, surname, W / 2f, topY + i * lineStep, W - 9f, 6.2f, oswaldTypeface, inkColor, 0.86f)
+                }
+            }
+        } else {
+            cast.forEachIndexed { i, name ->
+                val ls = split2(name)
+                val y0 = if (cast.size == 1) 22f else 12f + i * 22f
+                ls.forEachIndexed { j, line ->
+                    tinyText(x, line, W / 2f, y0 + j * 7f, W - 9f, 6.2f, oswaldTypeface, inkColor, 0.8f)
+                }
             }
         }
         if (cast.isEmpty() && f.director.isNullOrBlank()) {
             vhsLogo(x, W / 2f, 14f, min(26f, W - 10f), 12f, inkColor)
         }
-        var by = 248f
-        if (!f.director.isNullOrBlank()) {
-            tinyText(x, "A FILM BY", W / 2f, by - 2f, W - 8f, 4.2f, oswaldTypeface, inkColor, 0.65f)
-            split2(f.director).forEachIndexed { j, line ->
-                tinyText(x, line, W / 2f, by + 5f + j * 7f, W - 9f, 6.2f, oswaldTypeface, inkColor, 0.85f)
-            }
-            by += 20f
-        }
+
         val yearText = f.year?.takeIf { hasRealText(it) }.orEmpty()
-        if (cast.isNotEmpty() || !f.director.isNullOrBlank()) {
-            vhsLogo(x, W / 2f, by + 1f, min(24f, W - 12f), 11f, inkColor)
-            val subSpec = when {
-                rVals[28] < 0.34f && yearText.isNotEmpty() -> "$yearText · HI-FI"
-                rVals[28] < 0.58f && yearText.isNotEmpty() -> "$yearText · PAL"
-                yearText.isNotEmpty() -> yearText
-                rVals[28] < 0.5f -> "HI-FI STEREO"
-                else -> ""
+        if (cleanClassicLayout) {
+            // Crisp VHS badge resting cleanly just above the bottom cutout (like the reference!)
+            vhsLogo(x, W / 2f, 267f, min(24f, W - 12f), 12f, inkColor)
+            if (yearText.isNotEmpty() && rVals[28] < 0.48f) {
+                tinyText(x, yearText, W / 2f, 260f, W - 8f, 5.4f, oswaldTypeface, inkColor, 0.68f)
             }
-            tinyText(x, subSpec, W / 2f, min(by + 16.5f, 290f), W - 8f, 5.4f, oswaldTypeface, inkColor, 0.74f)
         } else {
-            tinyText(x, yearText, W / 2f, 285f, W - 8f, 6.2f, oswaldTypeface, inkColor, 0.75f)
+            var by = 247f
+            if (!f.director.isNullOrBlank()) {
+                tinyText(x, "A FILM BY", W / 2f, by - 2f, W - 8f, 4.2f, oswaldTypeface, inkColor, 0.65f)
+                split2(f.director).forEachIndexed { j, line ->
+                    tinyText(x, line, W / 2f, by + 5f + j * 7f, W - 9f, 6.2f, oswaldTypeface, inkColor, 0.85f)
+                }
+                by += 19.5f
+            }
+            if (cast.isNotEmpty() || !f.director.isNullOrBlank()) {
+                vhsLogo(x, W / 2f, by + 1f, min(24f, W - 12f), 11f, inkColor)
+                val subSpec = when {
+                    rVals[28] < 0.25f && yearText.isNotEmpty() -> "$yearText · HI-FI"
+                    rVals[28] < 0.42f && yearText.isNotEmpty() -> "$yearText · PAL"
+                    yearText.isNotEmpty() -> yearText
+                    else -> ""
+                }
+                tinyText(x, subSpec, W / 2f, min(by + 16f, 286f), W - 8f, 5.2f, oswaldTypeface, inkColor, 0.72f)
+            } else {
+                tinyText(x, yearText, W / 2f, 283f, W - 8f, 6.0f, oswaldTypeface, inkColor, 0.75f)
+            }
         }
 
-        // Stickers: Pendientes -> "RESERVADA" sticker; otherwise ~46% get a realistic paper rental barcode / catalog label
-        if (f.isPending) {
-            val sy = if (rVals[13] < 0.55f) 236f else 54f
-            reservedSticker(x, W / 2f + (rVals[12] - 0.5f) * 3f, sy, W - 6f, min(17f, W * 0.38f), (rVals[15] - 0.5f) * 0.16f)
-        } else if (rVals[11] < 0.46f) {
-            rentalSticker(
-                x, r,
-                W / 2f + (rVals[12] - 0.5f) * 4f,
-                if (rVals[13] < 0.55f) 237f else 55f,
-                W - 8f,
-                min(15.5f, W * 0.35f),
-                (rVals[15] - 0.5f) * 0.14f,
-            )
-        }
-
-        // 3. Physical 3D folded cardboard spine ridges & cylindrical box volume
+        // 3. Physical 3D folded cardboard spine ridges, top flap seam & deep neighbor edge shading
         drawSpineCardboardBevel(x, W, H, dk)
 
-        // 4. Anatomical fractal paperboard wear, soft fiber exposure & micro-creases (varied per tape!)
+        // 4. Crisp organic cardboard aging: localized white-paper edge chips, stress fissures & corner wear
         applyOrganicPaperboardAging(
             x = x,
             W = W,
@@ -1020,8 +1027,11 @@ class VhsArtEngine(
             darkCover = dk,
         )
 
-        // 5. Real pressed paperboard fiber texture + satin laminate sheen + physical worn slipcase silhouette & bottom thumb notch!
-        val hasThumbNotch = rVals[29] < 0.76f // ~76% open-bottom cardboard slipcase with thumb cutout; ~24% closed/box bottom
+        // 5. Unique per-tape physical videoclub props (stickers, genre dots, scotch tape — varied so every tape feels individual!)
+        drawUniqueVideoclubProps(x, f, st, W, H, r, rVals, conditionLevel, isSpine = true)
+
+        // 6. Crisp pressed paperboard texture + sharp fold-edge whitening + clean die-cut bottom thumb notch!
+        val hasThumbNotch = rVals[29] < 0.82f // ~82% open-bottom cardboard slipcase with crisp thumb cutout
         finalizePhysicalSlipcaseBitmap(
             bmp = bmp,
             seedF = wearSeed,
@@ -1122,17 +1132,11 @@ class VhsArtEngine(
         }
         x.drawRect(0f, 0f, FW, FH, sheen)
 
-        if (f.isPending) {
-            reservedSticker(x, 44f + rVals[12] * 28f, 26f, 64f, 22f, (rVals[13] - 0.5f) * 0.22f)
-        } else if (rVals[11] < 0.72f) {
-            rentalSticker(x, st.r, 30f + rVals[12] * 20f, 22f, 38f, 16.5f, (rVals[13] - 0.5f) * 0.18f)
-        }
-
         val wearSeed = (rVals[18] * 9000f + 17f)
         val conditionLevel = computeConditionLevel(rVals)
 
         // Subtle cassette-shell impression ring worn into the front cardboard cover on well-rented tapes!
-        if (conditionLevel > 0.36f) {
+        if (conditionLevel > 0.38f) {
             drawCassetteImpressionRing(x, FW, FH, wearSeed, conditionLevel, st.dk)
         }
 
@@ -1146,6 +1150,8 @@ class VhsArtEngine(
             isSpine = false,
             darkCover = st.dk,
         )
+
+        drawUniqueVideoclubProps(x, f, st, FW, FH, st.r, rVals, conditionLevel, isSpine = false)
 
         finalizePhysicalSlipcaseBitmap(
             bmp = bmp,
@@ -1306,6 +1312,17 @@ class VhsArtEngine(
                 p.shader = null
             }
         }
+    }
+
+    private fun matchesIconicMotifKeyword(title: String): Boolean {
+        val normTitle = VhsCatalog.normalizeText(title)
+        return normTitle.contains("dune") || normTitle.contains("desert") || normTitle.contains("mad max") ||
+            normTitle.contains("viernes 13") || normTitle.contains("scream") || normTitle.contains("terrifier") ||
+            normTitle.contains("halloween") || normTitle.contains("matanza") || normTitle.contains("psycho") ||
+            normTitle.contains("exorcista") || normTitle.contains("omen") || normTitle.contains("conjuring") ||
+            normTitle.contains("alien") || normTitle.contains("star") || normTitle.contains("odisea") ||
+            normTitle.contains("interstellar") || normTitle.contains("moon") || normTitle.contains("godzilla") ||
+            normTitle.contains("jurassic") || normTitle.contains("bestia")
     }
 
     /**
@@ -1628,39 +1645,328 @@ class VhsArtEngine(
         x.restore()
     }
 
-    /* ---------- Physical Cardboard 3D Crease Bevels & Organic Wear ---------- */
+    /* ---------- Physical Cardboard 3D Crease Bevels, Videoclub Props & Crisp Photographic Wear ---------- */
 
     private fun drawSpineCardboardBevel(x: Canvas, W: Float, H: Float, darkCover: Boolean) {
-        // Real folded cardboard slipcase spine has two vertical fold ridges ~1.4u in from the left & right edges,
-        // plus a top/bottom folded cardboard lip
+        // 1. Deep contact shadow at extreme left/right borders (separates neighboring VHS tapes like real 3D boxes)
+        //    + crisp left-side grazing highlight & right-side folded ridge catch-light
         val sideShade = Paint().apply {
             shader = LinearGradient(
                 0f, 0f, W, 0f,
                 intArrayOf(
-                    Color.argb(135, 0, 0, 0),
-                    Color.argb(if (darkCover) 36 else 52, 255, 248, 232),
-                    Color.argb(12, 255, 250, 238),
+                    Color.argb(185, 0, 0, 0),
+                    Color.argb(110, 0, 0, 0),
+                    Color.argb(if (darkCover) 58 else 72, 255, 250, 238),
+                    Color.argb(16, 255, 248, 235),
                     Color.TRANSPARENT,
-                    Color.argb(14, 0, 0, 0),
-                    Color.argb(if (darkCover) 28 else 42, 255, 245, 225),
-                    Color.argb(148, 0, 0, 0),
+                    Color.argb(24, 0, 0, 0),
+                    Color.argb(if (darkCover) 36 else 44, 255, 248, 232),
+                    Color.argb(135, 0, 0, 0),
+                    Color.argb(200, 0, 0, 0),
                 ),
-                floatArrayOf(0f, 0.045f, 0.13f, 0.50f, 0.87f, 0.955f, 1f),
+                floatArrayOf(0f, 0.025f, 0.055f, 0.14f, 0.48f, 0.86f, 0.94f, 0.975f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }
         x.drawRect(0f, 0f, W, H, sideShade)
 
-        // Top & bottom folded cardboard lip bevel
-        val topLip = Paint().apply {
+        // 2. Physical folded top cardboard flap (the unmistakable 3D top lip visible on Dune/Viernes13/LaOdisea/Terrifier3!)
+        val topLipH = 4.2f
+        val topEdgeShade = Paint().apply {
             shader = LinearGradient(
-                0f, 0f, 0f, 5.5f,
-                intArrayOf(Color.argb(115, 0, 0, 0), Color.argb(38, 255, 246, 228), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.36f, 1f),
+                0f, 0f, 0f, topLipH,
+                intArrayOf(
+                    Color.argb(165, 0, 0, 0),
+                    Color.argb(if (darkCover) 68 else 85, 255, 248, 232),
+                    Color.argb(145, 0, 0, 0),
+                    Color.TRANSPARENT,
+                ),
+                floatArrayOf(0f, 0.34f, 0.66f, 1f),
                 Shader.TileMode.CLAMP,
             )
         }
-        x.drawRect(0f, 0f, W, 5.5f, topLip)
+        x.drawRect(0f, 0f, W, topLipH, topEdgeShade)
+        // Crisp dark horizontal fold seam line just beneath the top flap
+        val flapLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(135, 10, 7, 4)
+            strokeWidth = 0.55f
+        }
+        x.drawLine(1.2f, 2.5f, W - 1.2f, 2.5f, flapLine)
+    }
+
+    /**
+     * Adds realistic, varied physical videoclub props so every VHS tape feels individually handled and distinct:
+     * - Pending tapes get the yellow/red RESERVADA sticker (sometimes with a vertical white barcode behind it like La Odisea!).
+     * - Non-pending tapes each randomly get ONE distinct personality:
+     *   ~22% vertical white barcode label (like La Odisea!),
+     *   ~14% horizontal vintage barcode label,
+     *   ~14% translucent yellowed Scotch tape strip repairing a crease/tear across the spine (never on all!),
+     *   ~10% small round color-coded genre/rental dot sticker (red/yellow/green/blue) near bottom or top,
+     *   ~40% clean collectors' spine with zero stickers (like Dune / Viernes 13 / Terrifier 3!).
+     */
+    private fun drawUniqueVideoclubProps(
+        x: Canvas,
+        f: Film,
+        st: ComputedStyle,
+        W: Float,
+        H: Float,
+        r: () -> Float,
+        rVals: FloatArray,
+        condition: Float,
+        isSpine: Boolean,
+    ) {
+        if (isSpine) {
+            if (f.isPending) {
+                val sy = if (rVals[13] < 0.65f) 222f else 54f
+                // Half of pending tapes also have a vertical white barcode label peeking from behind RESERVADA (like La Odisea!)
+                if (rVals[32] < 0.50f) {
+                    verticalBarcodeSticker(x, r, W * 0.44f, sy - 6f, min(19f, W * 0.48f), 42f, (rVals[15] - 0.5f) * 0.08f)
+                }
+                reservedSticker(x, W * 0.54f + (rVals[12] - 0.5f) * 2.5f, sy + 2f, W - 5f, min(16.5f, W * 0.37f), (rVals[15] - 0.5f) * 0.12f)
+            } else {
+                val propRoll = rVals[11]
+                when {
+                    // Vertical white videoclub barcode sticker (like La Odisea!)
+                    propRoll < 0.22f -> {
+                        val sy = if (rVals[13] < 0.70f) 224f else 56f
+                        verticalBarcodeSticker(
+                            x, r,
+                            W * 0.50f + (rVals[12] - 0.5f) * 3.5f,
+                            sy,
+                            min(19.5f, W * 0.50f),
+                            40f + rVals[14] * 8f,
+                            (rVals[15] - 0.5f) * 0.10f,
+                        )
+                    }
+                    // Classic horizontal rental barcode sticker
+                    propRoll < 0.36f -> {
+                        val sy = if (rVals[13] < 0.65f) 232f else 53f
+                        rentalSticker(
+                            x, r,
+                            W * 0.50f + (rVals[12] - 0.5f) * 3.5f,
+                            sy,
+                            W - 7f,
+                            min(15f, W * 0.35f),
+                            (rVals[15] - 0.5f) * 0.12f,
+                        )
+                    }
+                    // Small round colored videoclub category/price dot sticker (classic 90s rental shop dot!)
+                    propRoll < 0.46f -> {
+                        val sy = if (rVals[13] < 0.55f) 244f else 48f
+                        colorDotSticker(x, r, st, W * 0.50f + (rVals[12] - 0.5f) * 5f, sy, 6.2f + rVals[14] * 1.6f)
+                    }
+                    // Remaining ~54% stay clean of stickers (like Dune, Viernes 13, Terrifier 3!)
+                }
+            }
+
+            // Independent ~18% chance (mainly on medium/heavily worn tapes) of a translucent yellowed Scotch tape strip!
+            if (condition > 0.34f && rVals[33] < 0.22f) {
+                val tapeY = when {
+                    rVals[34] < 0.35f -> 18f + rVals[35] * 26f
+                    rVals[34] < 0.70f -> 150f + rVals[35] * 48f
+                    else -> 240f + rVals[35] * 30f
+                }
+                val tapeAngle = (rVals[36] - 0.5f) * 14f
+                scotchTapeStrip(x, r, W * 0.50f, tapeY, W + 4f, 11f + rVals[37] * 5f, tapeAngle)
+            }
+        } else {
+            // Front cover props (subtle, never overcrowded)
+            if (f.isPending) {
+                reservedSticker(x, 46f + rVals[12] * 26f, 26f, 64f, 22f, (rVals[13] - 0.5f) * 0.20f)
+            } else if (rVals[11] < 0.38f) {
+                rentalSticker(x, r, 32f + rVals[12] * 20f, 22f, 38f, 16.5f, (rVals[13] - 0.5f) * 0.16f)
+            }
+            if (condition > 0.55f && rVals[33] < 0.16f) {
+                scotchTapeStrip(x, r, 10f, 48f + rVals[35] * 180f, 28f, 12f, -4f + rVals[36] * 8f)
+            }
+        }
+    }
+
+    /** Tall vertical white videoclub barcode sticker (like La Odisea in the reference!) */
+    private fun verticalBarcodeSticker(x: Canvas, r: () -> Float, cx: Float, cy: Float, w: Float, h: Float, rotRad: Float) {
+        x.save()
+        x.translate(cx, cy)
+        x.rotate(Math.toDegrees(rotRad.toDouble()).toFloat())
+
+        val rect = RectF(-w / 2f, -h / 2f, w / 2f, h / 2f)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#eae5d8")
+            setShadowLayer(2.2f, 0.3f, 0.8f, Color.argb(150, 0, 0, 0))
+        }
+        x.drawRoundRect(rect, 2.2f, 2.2f, bg)
+        bg.clearShadowLayer()
+
+        // Slight dirty thumb smudge along edges of the white sticker
+        val dirt = Paint().apply {
+            shader = RadialGradient(
+                -w * 0.2f, h * 0.25f, h * 0.75f,
+                Color.argb(58, 125, 98, 62),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        x.drawRoundRect(rect, 2.2f, 2.2f, dirt)
+
+        // Horizontal barcode bars stacked vertically (classic vertical spine barcode!)
+        val bar = Paint().apply { color = Color.argb(232, 20, 18, 16) }
+        var py = -h / 2f + h * 0.10f
+        val leftX = -w / 2f + w * 0.30f
+        val rightX = w / 2f - w * 0.14f
+        while (py < h / 2f - h * 0.10f) {
+            val bh = 0.38f + r() * 0.95f
+            if (r() < 0.65f) {
+                x.drawRect(leftX, py, rightX, py + bh, bar)
+            }
+            py += bh + 0.32f + r() * 0.55f
+        }
+
+        // Tiny vertical serial digits down the left margin of the barcode
+        x.save()
+        x.translate(-w * 0.30f, 0f)
+        x.rotate(90f)
+        val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = getTypeface(14)
+            textSize = 3.2f
+            color = Color.argb(215, 24, 20, 16)
+            textAlign = Paint.Align.CENTER
+        }
+        val code = (1000000 + floor(r() * 8999999f).toInt()).toString()
+        val fm = numPaint.fontMetrics
+        x.drawText(code, 0f, -(fm.ascent + fm.descent) / 2f, numPaint)
+        x.restore()
+
+        // Slight crisp white paper edge highlight
+        x.drawRoundRect(
+            rect, 2.2f, 2.2f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.35f
+                color = Color.argb(150, 255, 255, 250)
+            },
+        )
+        x.restore()
+    }
+
+    /** Realistic aged translucent Scotch tape strip with plastic sheen, air bubbles & jagged serrated torn ends */
+    private fun scotchTapeStrip(x: Canvas, r: () -> Float, cx: Float, cy: Float, w: Float, h: Float, deg: Float) {
+        x.save()
+        x.translate(cx, cy)
+        x.rotate(deg)
+
+        val hw = w * 0.5f
+        val hh = h * 0.5f
+        val tapePath = Path().apply {
+            moveTo(-hw, -hh)
+            lineTo(hw, -hh)
+            // Serrated torn right edge
+            var y = -hh
+            while (y < hh) {
+                val nextY = min(hh, y + 1.3f)
+                lineTo(hw - (0.4f + r() * 1.1f), (y + nextY) * 0.5f)
+                lineTo(hw, nextY)
+                y = nextY
+            }
+            lineTo(-hw, hh)
+            // Serrated torn left edge
+            y = hh
+            while (y > -hh) {
+                val nextY = max(-hh, y - 1.3f)
+                lineTo(-hw + (0.4f + r() * 1.1f), (y + nextY) * 0.5f)
+                lineTo(-hw, nextY)
+                y = nextY
+            }
+            close()
+        }
+
+        // Translucent yellowed cellophane body
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                -hw, -hh, hw, hh,
+                intArrayOf(
+                    Color.argb(66, 232, 220, 182),
+                    Color.argb(92, 248, 242, 218),
+                    Color.argb(58, 224, 210, 168),
+                    Color.argb(82, 242, 235, 210),
+                ),
+                floatArrayOf(0f, 0.34f, 0.68f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        x.drawPath(tapePath, bodyPaint)
+
+        // Subtle dark dirty adhesive border along top and bottom edge of the tape
+        val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.42f
+            color = Color.argb(72, 65, 52, 32)
+        }
+        x.drawPath(tapePath, edgePaint)
+
+        // Diagonal glossy cellophane highlight line
+        val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f
+            color = Color.argb(88, 255, 254, 246)
+        }
+        x.drawLine(-hw * 0.7f, -hh + 1.2f, hw * 0.7f, -hh + 1.4f, gloss)
+
+        // Tiny trapped dust/air bubble streaks under the cellophane
+        val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 0.35f
+            color = Color.argb(75, 255, 252, 240)
+        }
+        for (i in 0..2) {
+            val bx = -hw * 0.65f + r() * w * 0.65f
+            val by = -hh * 0.65f + r() * h * 0.65f
+            x.drawLine(bx, by, bx + 2.5f + r() * 4f, by + (r() - 0.5f) * 1.4f, bubblePaint)
+        }
+        x.restore()
+    }
+
+    /** Small round color-coded videoclub sticker dot (e.g. "12", "18", "N", "B" or solid vintage dot) */
+    private fun colorDotSticker(x: Canvas, r: () -> Float, st: ComputedStyle, cx: Float, cy: Float, rad: Float) {
+        val dotColors = intArrayOf(
+            Color.parseColor("#d93829"), // crimson red
+            Color.parseColor("#e8b923"), // mustard yellow
+            Color.parseColor("#2e8b57"), // vintage green
+            Color.parseColor("#2d6fb8"), // cobalt blue
+            Color.parseColor("#e67e22"), // retro orange
+        )
+        val col = dotColors[floor(r() * dotColors.size).toInt().coerceIn(0, dotColors.lastIndex)]
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = col
+            setShadowLayer(1.6f, 0.2f, 0.6f, Color.argb(145, 0, 0, 0))
+        }
+        x.drawCircle(cx, cy, rad, bg)
+        bg.clearShadowLayer()
+        // Subtle worn paper rim on dot sticker
+        x.drawCircle(
+            cx, cy, rad - 0.25f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 0.45f
+                color = Color.argb(115, 255, 248, 232)
+            },
+        )
+        // Optional stamped letter/code inside dot (~60% of dots)
+        if (r() < 0.62f) {
+            val code = when (st.ak) {
+                "horror" -> "18"
+                "action", "thriller" -> "16"
+                "comedy", "anim" -> "TP"
+                "scifi", "retro80" -> "SF"
+                else -> arrayOf("A", "B", "C", "N", "13")[floor(r() * 5f).toInt().coerceIn(0, 4)]
+            }
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = getTypeface(1)
+                textSize = rad * 1.02f
+                color = if (col == dotColors[1]) Color.parseColor("#1f1710") else Color.parseColor("#f7f1df")
+                textAlign = Paint.Align.CENTER
+            }
+            val fm = tp.fontMetrics
+            x.drawText(code, cx, cy - (fm.ascent + fm.descent) / 2f, tp)
+        }
     }
 
     private fun drawCassetteImpressionRing(
@@ -1939,17 +2245,17 @@ class VhsArtEngine(
             color = Color.WHITE
             xfermode = PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
         }
-        val stainCount = if (condition < 0.32f) 1 else 2
+        val stainCount = if (condition < 0.35f) 1 else 2
         for (i in 0 until stainCount) {
             val sx = r() * W
             val sy = r() * H
-            val rad = max(W, H) * (0.16f + r() * 0.22f)
-            val a = (0.05f + r() * 0.09f) * (0.5f + condition * 0.6f)
+            val rad = max(W, H) * (0.14f + r() * 0.20f)
+            val a = (0.04f + r() * 0.08f) * (0.45f + condition * 0.55f)
             stainPaint.shader = RadialGradient(
                 sx, sy, rad,
                 intArrayOf(
-                    mulWhiteColor(122, 84, 38, a),
-                    mulWhiteColor(122, 84, 38, a * 0.38f),
+                    mulWhiteColor(115, 78, 34, a),
+                    mulWhiteColor(115, 78, 34, a * 0.36f),
                     Color.WHITE,
                 ),
                 floatArrayOf(0f, 0.58f, 1f),
@@ -1958,67 +2264,92 @@ class VhsArtEngine(
             x.drawRect(0f, 0f, W, H, stainPaint)
         }
 
-        // 2. Realistic cardboard stress micro-creases branching inward from the left/right vertical fold ridges or corners
-        val creaseCount = ((if (isSpine) 2f else 3f) + condition * (if (isSpine) 4.5f else 5.5f)).roundToInt()
+        // 2. Crisp dry cardboard stress fissures / paper-cracking creases (like the white cracked lines at the bottom of Dune & top of Viernes 13!)
+        val creaseCount = ((if (isSpine) 1.5f else 2.5f) + condition * (if (isSpine) 4.0f else 5.0f)).roundToInt()
         val darkCrease = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
-        val lightCrease = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val whiteCrack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
         for (i in 0 until creaseCount) {
-            val fromLeft = r() < (if (isSpine) 0.5f else 0.72f) // Front cover creases mostly start from the left spine hinge!
-            val nearCorner = r() < 0.42f
-            var cx = if (fromLeft) 0.4f else W - 0.4f
+            val fromLeft = r() < (if (isSpine) 0.5f else 0.75f)
+            val nearCorner = r() < 0.52f
+            var cx = if (fromLeft) 0.6f else W - 0.6f
             var cy = if (nearCorner) {
-                if (r() < 0.5f) 4f + r() * 24f else H - (4f + r() * 24f)
+                if (r() < 0.48f) 5f + r() * 26f else H - (6f + r() * 34f)
             } else {
-                26f + r() * (H - 52f)
+                32f + r() * (H - 64f)
             }
-            val reach = (if (isSpine) W * (0.18f + r() * 0.46f) else FWBranchReach(W, r)) * (0.65f + condition * 0.55f)
+            val reach = (if (isSpine) W * (0.16f + r() * 0.52f) else FWBranchReach(W, r)) * (0.65f + condition * 0.55f)
             val dirX = if (fromLeft) 1f else -1f
-            var slopeY = (r() - 0.5f) * (if (nearCorner) 0.85f else 0.36f)
-            val steps = 8
+            var slopeY = (r() - 0.5f) * (if (nearCorner) 0.95f else 0.42f)
+            val steps = 9
             val stepLen = reach / steps
             val path = Path().apply { moveTo(cx, cy) }
             for (s in 1..steps) {
-                val jitter = (fbm(s * 0.6f + seedF + i * 7f, cy * 0.08f, 2) - 0.45f) * 1.3f
+                val jitter = (fbm(s * 0.85f + seedF + i * 7f, cy * 0.11f, 2) - 0.46f) * 1.1f
                 cx += dirX * stepLen
                 cy += slopeY * stepLen + jitter
-                slopeY *= 0.92f
+                slopeY *= 0.90f
                 path.lineTo(cx, cy)
             }
-            val alphaScale = (0.35f + condition * 0.65f)
-            darkCrease.strokeWidth = 0.32f + r() * 0.28f
-            darkCrease.color = Color.argb((58f * alphaScale).roundToInt().coerceIn(15, 85), 12, 8, 5)
+            val alphaScale = (0.40f + condition * 0.60f)
+            // Fine dark shadow groove
+            darkCrease.strokeWidth = 0.42f
+            darkCrease.color = Color.argb((78f * alphaScale).roundToInt().coerceIn(22, 105), 14, 10, 6)
             x.drawPath(path, darkCrease)
-
+            // Crisp cracked white paper fiber highlight immediately alongside the fold
             x.save()
-            x.translate(0f, 0.45f)
-            lightCrease.strokeWidth = 0.26f + r() * 0.22f
-            val hiAlpha = if (darkCover) (72f * alphaScale) else (54f * alphaScale)
-            lightCrease.color = Color.argb(hiAlpha.roundToInt().coerceIn(16, 92), 236, 224, 198)
-            x.drawPath(path, lightCrease)
+            x.translate(0f, 0.42f)
+            whiteCrack.strokeWidth = 0.36f
+            val hiAlpha = if (darkCover) (140f * alphaScale) else (90f * alphaScale)
+            whiteCrack.color = Color.argb(hiAlpha.roundToInt().coerceIn(28, 165), 240, 232, 214)
+            x.drawPath(path, whiteCrack)
             x.restore()
+        }
+
+        // 3. Localized sharp white-paper edge nicks & torn-laminate gouges (like La Odisea's edge chips & Terrifier's bottom corners!)
+        if (condition > 0.30f) {
+            val chipCount = (1 + (condition * (if (isSpine) 4.2f else 5.0f)).toInt()).coerceAtMost(6)
+            val chipFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            val chipInner = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+            for (cIdx in 0 until chipCount) {
+                val onLeft = r() < 0.5f
+                val chipY = 14f + r() * (H - 28f)
+                val chipH = 2.6f + r() * (4.5f + condition * 5.0f)
+                val chipDepth = 0.9f + r() * (1.8f + condition * 2.2f)
+                val chipX = if (onLeft) 0.5f else W - 0.5f
+                val dir = if (onLeft) 1f else -1f
+
+                val outer = Path().apply {
+                    moveTo(chipX, chipY - chipH * 0.5f)
+                    lineTo(chipX + dir * chipDepth * (0.4f + r() * 0.4f), chipY - chipH * 0.22f)
+                    lineTo(chipX + dir * chipDepth, chipY + (r() - 0.5f) * chipH * 0.22f)
+                    lineTo(chipX + dir * chipDepth * (0.35f + r() * 0.45f), chipY + chipH * 0.26f)
+                    lineTo(chipX, chipY + chipH * 0.5f)
+                    close()
+                }
+                chipFill.color = Color.argb((185 + (r() * 55f).toInt()).coerceAtMost(245), 232, 224, 206)
+                x.drawPath(outer, chipFill)
+
+                // Smaller inner raw grey-kraft core exposed inside the white paper tear
+                val inner = Path().apply {
+                    moveTo(chipX, chipY - chipH * 0.30f)
+                    lineTo(chipX + dir * chipDepth * 0.58f, chipY)
+                    lineTo(chipX, chipY + chipH * 0.30f)
+                    close()
+                }
+                chipInner.color = Color.argb(175, 165, 152, 132)
+                x.drawPath(inner, chipInner)
+            }
         }
     }
 
     private fun FWBranchReach(W: Float, r: () -> Float): Float = 7f + r() * min(26f, W * 0.18f)
 
-    /**
-     * Per-pixel physical paperboard finish at full 3x resolution:
-     * 1. Pressed cardboard fiber texture + fine offset halftone micro-grain (replaces harsh TV-static noise!).
-     * 2. Continuous fractal anatomical friction wear strictly where fingers, shelves, and neighboring tapes rub:
-     *    - Vertical fold ridges (left & right spine creases),
-     *    - Softly crushed/blunted 4 corners,
-     *    - Top finger-pull rim & bottom shelf-friction rim.
-     *    Exposes 2 realistic paperboard layers: matte delaminated white-grey paper undercoat -> warm fibrous grey-kraft cardboard core.
-     * 3. Satin laminate reflection variation (intact coated areas catch soft sheen; scuffed/fibrous areas turn dead-matte).
-     * 4. True non-rectangular physical slipcase silhouette (transparent rounded/blunted corners, subtle organic edge bowing,
-     *    and on ~76% of spines, the iconic dark bottom circular thumb-notch cutout revealing the black VHS cassette shell inside!).
-     */
     private fun getNoiseTable(): IntArray {
         noiseBytes?.let { return it }
         return synchronized(this) {
@@ -2034,6 +2365,13 @@ class VhsArtEngine(
         }
     }
 
+    /**
+     * Per-pixel physical paperboard finish at full 3x resolution:
+     * 1. Tight, crisp, high-contrast edge whitening strictly along the sharp 1–2px fold ridges & 4 corners (NO blurry/airbrushed halo!).
+     * 2. Sharp die-cut bottom thumb-notch cutout (narrow, realistic slipcase cutout showing dark ABS plastic tape shell).
+     * 3. Subtle pressed paperboard pulp micro-texture + smooth satin laminate sheen (zero fuzzy airbrush or TV static).
+     * 4. Realistic slightly blunted cardboard corners (tight radius ~3–5.5px so boxes look crisp & tactile, not pill-shaped).
+     */
     private fun finalizePhysicalSlipcaseBitmap(
         bmp: Bitmap,
         seedF: Float,
@@ -2051,26 +2389,25 @@ class VhsArtEngine(
         val ox = (seedF * 13f).toInt() and 255
         val oy = (seedF * 29f).toInt() and 255
 
-        // Corner blunting radii in pixels (at 3x scale: ~5.5px..12.5px -> ~1.8dp..4.2dp, varied individually per corner!)
-        val baseCorner = (if (isSpine) 5.2f else 6.0f) + condition * 5.8f
-        val rTL = baseCorner * (0.82f + 0.36f * nh(11, seedF.toInt()))
-        val rTR = baseCorner * (0.82f + 0.36f * nh(23, seedF.toInt()))
-        val rBL = baseCorner * (0.88f + 0.38f * nh(37, seedF.toInt()))
-        val rBR = baseCorner * (0.88f + 0.38f * nh(53, seedF.toInt()))
+        // Tighter, realistic cardboard corner radii in 3x pixels (~2.8px..5.8px -> ~0.9dp..1.9dp, crisp like the reference!)
+        val baseCorner = (if (isSpine) 2.8f else 3.2f) + condition * 2.6f
+        val rTL = baseCorner * (0.85f + 0.30f * nh(11, seedF.toInt()))
+        val rTR = baseCorner * (0.85f + 0.30f * nh(23, seedF.toInt()))
+        val rBL = baseCorner * (0.90f + 0.35f * nh(37, seedF.toInt()))
+        val rBR = baseCorner * (0.90f + 0.35f * nh(53, seedF.toInt()))
 
-        // Bottom semicircular thumb-notch cutout parameters (revealing the dark ABS plastic VHS cassette shell tucked inside!)
+        // Crisp, shallower bottom thumb-notch cutout matching the reference photo (Dune / Viernes 13 / La Odisea / Terrifier 3)
         val notchCenterX = wf * 0.50f
-        val notchCenterY = hf + wf * 0.09f
-        val notchRadius = wf * 0.31f // spans ~60% of spine width at the very bottom, just like real cardboard slipcases
+        val notchCenterY = hf + wf * 0.14f
+        val notchRadius = wf * 0.30f
 
         for (py in 0 until h) {
             val yf = py.toFloat()
             val yLog = yf / 3f
-            val hLog = hf / 3f
 
-            // Subtle organic cardboard side-edge bowing (0.0 .. ~1.35px inward deformation from decades of handling, zero sharp steps)
-            val bowL = (fbm(0.7f + seedF, yLog * 0.032f + seedF, 3) - 0.32f).coerceAtLeast(0f) * (0.5f + condition * 1.45f)
-            val bowR = (fbm(9.3f + seedF, yLog * 0.032f + seedF * 1.7f, 3) - 0.32f).coerceAtLeast(0f) * (0.5f + condition * 1.45f)
+            // Very subtle organic side-edge micro-variation (0..0.7px) so boxes look hand-assembled, not wobbling
+            val bowL = (fbm(0.7f + seedF, yLog * 0.036f + seedF, 3) - 0.38f).coerceAtLeast(0f) * (0.35f + condition * 0.75f)
+            val bowR = (fbm(9.3f + seedF, yLog * 0.036f + seedF * 1.7f, 3) - 0.38f).coerceAtLeast(0f) * (0.35f + condition * 0.75f)
 
             val rowOffset = py * w
             val rowNoiseA = ((py + oy) and 255) shl 8
@@ -2079,18 +2416,14 @@ class VhsArtEngine(
             for (pxIdx in 0 until w) {
                 val xf = pxIdx.toFloat()
                 val xLog = xf / 3f
-                val wLog = wf / 3f
 
-                // --- A. Physical Slipcase Silhouette Signed Distance (soft blunted corners + organic edge bow) ---
+                // --- A. Crisp Physical Slipcase Silhouette ---
                 val effLeft = bowL
                 val effRight = (wf - 1f) - bowR
-                val topBow = (fbm(xLog * 0.055f + seedF, 1.3f, 2) - 0.36f).coerceAtLeast(0f) * (0.4f + condition * 1.2f)
-                val botBow = (fbm(xLog * 0.055f + seedF, 8.9f, 2) - 0.36f).coerceAtLeast(0f) * (0.5f + condition * 1.3f)
-                val effTop = topBow
-                val effBot = (hf - 1f) - botBow
+                val effTop = 0f
+                val effBot = hf - 1f
 
                 var edgeAlpha = 1f
-                // Check outer bowed edges & 4 rounded/crushed corners with 1.25px anti-aliased feathering
                 val cornerR = when {
                     xf < wf * 0.5f && yf < hf * 0.5f -> rTL
                     xf >= wf * 0.5f && yf < hf * 0.5f -> rTR
@@ -2118,41 +2451,37 @@ class VhsArtEngine(
                     maxOf(effLeft - xf, xf - effRight, effTop - yf, yf - effBot)
                 }
 
-                if (signedOut >= 0.75f) {
+                if (signedOut >= 0.65f) {
                     px[rowOffset + pxIdx] = 0x00000000
                     continue
-                } else if (signedOut > -0.65f) {
-                    edgeAlpha = (1f - (signedOut + 0.65f) / 1.40f).coerceIn(0f, 1f)
+                } else if (signedOut > -0.55f) {
+                    edgeAlpha = (1f - (signedOut + 0.55f) / 1.20f).coerceIn(0f, 1f)
                 }
 
-                // --- B. Optional Bottom Thumb-Notch Cutout (showing dark textured ABS VHS cassette inside the sleeve!) ---
-                if (isSpine && hasBottomThumbNotch && yf > hf - notchRadius * 1.15f) {
+                // --- B. Crisp Die-Cut Bottom Thumb-Notch Cutout (showing dark ABS plastic VHS cassette tucked inside!) ---
+                if (isSpine && hasBottomThumbNotch && yf > hf - notchRadius * 0.85f) {
                     val ndx = xf - notchCenterX
                     val ndy = yf - notchCenterY
                     val nDist = kotlin.math.sqrt(ndx * ndx + ndy * ndy)
-                    if (nDist < notchRadius - 1.4f) {
-                        // Inside the cutout: dark charcoal ABS plastic VHS tape shell sitting inside the slipcase!
-                        val plasticTex = (table[rowNoiseA or ((pxIdx + ox) and 255)] - 128) * 0.045f
-                        // Inner cardboard thickness shadow cast onto the black plastic cassette
-                        val rimShadow = ((notchRadius - nDist) / 7.5f).coerceIn(0f, 1f)
-                        val basePl = (14f + rimShadow * 16f + plasticTex).roundToInt().coerceIn(8, 36)
-                        // Tiny horizontal plastic mold seam on cassette bottom
-                        val seamBoost = if (abs(yf - (hf - 7f)) < 1.1f) 9 else 0
-                        val pr = (basePl + seamBoost).coerceIn(6, 44)
-                        val pg = (basePl + seamBoost).coerceIn(6, 44)
-                        val pb = (basePl + 2 + seamBoost).coerceIn(8, 48)
+                    if (nDist < notchRadius - 1.1f) {
+                        val plasticTex = (table[rowNoiseA or ((pxIdx + ox) and 255)] - 128) * 0.035f
+                        val rimShadow = ((notchRadius - nDist) / 5.5f).coerceIn(0f, 1f)
+                        val basePl = (10f + rimShadow * 16f + plasticTex).roundToInt().coerceIn(6, 32)
+                        val seamBoost = if (abs(yf - (hf - 5.5f)) < 0.9f) 8 else 0
+                        val pr = (basePl + seamBoost).coerceIn(5, 40)
+                        val pg = (basePl + seamBoost).coerceIn(5, 40)
+                        val pb = (basePl + 2 + seamBoost).coerceIn(7, 44)
                         val aInt = (edgeAlpha * 255f).roundToInt().coerceIn(0, 255)
                         px[rowOffset + pxIdx] = (aInt shl 24) or (pr shl 16) or (pg shl 8) or pb
                         continue
-                    } else if (nDist < notchRadius + 2.2f) {
-                        // Beveled raw cardboard die-cut rim around the thumb notch!
-                        val rimT = (1f - abs(nDist - notchRadius) / 2.2f).coerceIn(0f, 1f)
+                    } else if (nDist < notchRadius + 1.35f) {
+                        // Ultra-crisp thin die-cut white/kraft cardboard lip around the cutout (like the reference!)
+                        val rimT = (1f - abs(nDist - notchRadius) / 1.35f).coerceIn(0f, 1f)
                         val orig = px[rowOffset + pxIdx]
-                        val fiberN = fbm(xLog * 0.55f + seedF, yLog * 0.55f, 2)
-                        val kr = (194f + fiberN * 32f).coerceIn(165f, 232f)
-                        val kg = (178f + fiberN * 30f).coerceIn(150f, 214f)
-                        val kb = (148f + fiberN * 26f).coerceIn(122f, 184f)
-                        val mix = (rimT * 0.82f).coerceIn(0f, 1f)
+                        val kr = 216f
+                        val kg = 204f
+                        val kb = 182f
+                        val mix = (rimT * 0.88f).coerceIn(0f, 1f)
                         val rr = (Color.red(orig) * (1f - mix) + kr * mix).roundToInt().coerceIn(0, 255)
                         val rg = (Color.green(orig) * (1f - mix) + kg * mix).roundToInt().coerceIn(0, 255)
                         val rb = (Color.blue(orig) * (1f - mix) + kb * mix).roundToInt().coerceIn(0, 255)
@@ -2167,77 +2496,66 @@ class VhsArtEngine(
                 var cg = ((c shr 8) and 0xFF).toFloat()
                 var cb = (c and 0xFF).toFloat()
 
-                // --- C. Anatomical Fractal Paperboard Friction Wear (fold ridges, corners, top finger pull & bottom shelf rub) ---
+                // --- C. Crisp Photographic Fold-Ridge & Corner Abrasion (sharp high-contrast white paper edge, NEVER blurry fog!) ---
                 val dLeft = (xf - effLeft).coerceAtLeast(0f) / 3f
                 val dRight = (effRight - xf).coerceAtLeast(0f) / 3f
                 val dTop = (yf - effTop).coerceAtLeast(0f) / 3f
                 val dBot = (effBot - yf).coerceAtLeast(0f) / 3f
-                val dSide = if (isSpine) min(dLeft, dRight) else min(dLeft * 0.85f, min(dRight * 1.15f, min(dTop, dBot)))
+                val dSide = if (isSpine) min(dLeft, dRight) else min(dLeft * 0.78f, min(dRight * 1.15f, min(dTop, dBot)))
 
-                // Multi-scale organic FBM + directional paper-fiber noise (NO saw-tooth steps!)
-                val fMacro = fbm(xLog * 0.045f + seedF, yLog * 0.026f + seedF * 0.7f, 3) // 0..0.88 large wear patches along the fold
-                val fMed = fbm(xLog * 0.22f + seedF * 1.9f, yLog * 0.16f + seedF, 3)      // medium flaking contour
-                val fFibers = vnz(xLog * 1.35f + seedF, yLog * 0.65f)                      // fine fuzzy cardboard pulp fibers
+                // Crisp high-frequency edge chipping noise (creates authentic broken white ridge lines along folds!)
+                val fRidge = fbm(xLog * 0.35f + seedF, yLog * 0.14f + seedF * 0.7f, 3)
+                val fFine = vnz(xLog * 1.85f + seedF * 2.1f, yLog * 0.85f)
 
-                // Proximity profiles in logical units
-                val foldProx = kotlin.math.exp((-dSide / (0.85f + condition * 1.55f)).toDouble()).toFloat()
-                val topBotProx = max(
-                    kotlin.math.exp((-dTop / (0.75f + condition * 1.35f)).toDouble()).toFloat() * 0.92f,
-                    kotlin.math.exp((-dBot / (0.95f + condition * 1.65f)).toDouble()).toFloat() * 1.08f,
+                // Tight physical fold ridge: concentrated in the outermost ~0.35..1.15 logical units (1..3.5 px), NOT a wide blurry fog!
+                val ridgeWidth = 0.28f + condition * 0.62f
+                val ridgeBand = (1f - (dSide / ridgeWidth)).coerceIn(0f, 1f)
+                val topBotBand = max(
+                    (1f - (dTop / (0.35f + condition * 0.65f))).coerceIn(0f, 1f),
+                    (1f - (dBot / (0.45f + condition * 0.80f))).coerceIn(0f, 1f) * 1.15f,
                 )
                 val cornerDistLog = min(
                     min(kotlin.math.hypot(dLeft.toDouble(), dTop.toDouble()), kotlin.math.hypot(dRight.toDouble(), dTop.toDouble())),
                     min(kotlin.math.hypot(dLeft.toDouble(), dBot.toDouble()), kotlin.math.hypot(dRight.toDouble(), dBot.toDouble())),
                 ).toFloat()
-                val cornerProx = kotlin.math.exp((-cornerDistLog / (1.8f + condition * 2.9f)).toDouble()).toFloat()
+                val cornerBand = (1f - (cornerDistLog / (1.1f + condition * 1.9f))).coerceIn(0f, 1f)
 
-                val rawPotential = max(foldProx * 0.95f, max(topBotProx * 0.92f, cornerProx * 1.28f))
-                val organicField = fMacro * 0.54f + fMed * 0.30f + fFibers * 0.16f
-                val wearAmount = ((rawPotential * (0.42f + organicField * 1.18f) - (0.44f - condition * 0.17f)) * 2.35f)
-                    .coerceIn(0f, 1f)
+                val edgeProx = max(ridgeBand, max(topBotBand, cornerBand * 1.25f))
+                // Steep contrast curve (smoothstep-like sharpening) so chipped paper has crisp, tangible dry edges!
+                val rawWear = edgeProx * (0.38f + fRidge * 0.78f + fFine * 0.32f)
+                val threshold = 0.56f - condition * 0.18f
+                val wearAmount = ((rawWear - threshold) * 4.6f).coerceIn(0f, 1f)
 
-                // Occasional subtle surface scuff patch inside the face on heavily rented tapes
-                val faceScuff = if (condition > 0.45f) {
-                    val scN = fbm(xLog * 0.07f + seedF * 3.1f, yLog * 0.04f + 11f, 3)
-                    ((scN - (0.77f - condition * 0.08f)) * 2.6f).coerceIn(0f, 0.34f)
-                } else 0f
+                if (wearAmount > 0.01f) {
+                    // Crisp exposed off-white coated paperboard (#E6DFCE) transitioning at deepest corners to warm kraft (#A8987E)
+                    val deepKraft = ((cornerBand * fRidge - 0.42f) * 2.4f).coerceIn(0f, 0.75f)
+                    val fib = (fFine - 0.5f) * 24f
+                    val paperR = (232f * (1f - deepKraft) + 162f * deepKraft + fib).coerceIn(132f, 246f)
+                    val paperG = (225f * (1f - deepKraft) + 149f * deepKraft + fib * 0.94f).coerceIn(120f, 240f)
+                    val paperB = (209f * (1f - deepKraft) + 128f * deepKraft + fib * 0.86f).coerceIn(102f, 226f)
 
-                val totalScuff = max(wearAmount, faceScuff)
-
-                if (totalScuff > 0.005f) {
-                    // Two-stage real cardboard delamination:
-                    // Stage 1 (outer scuff): printed ink rubs off revealing soft off-white/cool-grey paper undercoat (#DDD6C6)
-                    // Stage 2 (deep corner/fold rub): undercoat wears into warm grey-kraft pressed pulp fibers (#A99B82)
-                    val deepCore = ((wearAmount - 0.52f) / 0.48f).coerceIn(0f, 1f)
-                    val fibTint = (fFibers - 0.5f) * 22f
-                    val paperR = (218f * (1f - deepCore) + 166f * deepCore + fibTint).coerceIn(135f, 240f)
-                    val paperG = (210f * (1f - deepCore) + 153f * deepCore + fibTint * 0.92f).coerceIn(125f, 232f)
-                    val paperB = (193f * (1f - deepCore) + 130f * deepCore + fibTint * 0.82f).coerceIn(105f, 215f)
-
-                    val blend = (totalScuff * 0.90f).coerceIn(0f, 0.93f)
+                    val blend = (wearAmount * 0.94f).coerceIn(0f, 0.96f)
                     cr = cr * (1f - blend) + paperR * blend
                     cg = cg * (1f - blend) + paperG * blend
                     cb = cb * (1f - blend) + paperB * blend
                 }
 
-                // --- D. Pressed Paperboard Fiber Texture + Satin Laminate Sheen (NO harsh digital TV static!) ---
-                // Combine soft low-frequency paper pulp grain (2x scale) + subtle halftone print dot (1x scale), attenuated on intact areas
-                val pulpS = table[rowNoiseB or (((pxIdx shr 1) + ox) and 255)] // smooth 2px paper fiber
-                val printS = table[rowNoiseA or ((pxIdx + ox) and 255)]        // fine 1px print micro-dot
-                // Worn exposed cardboard fibers have slightly rougher tactile grain; intact satin laminate is much smoother!
-                val fiberRoughness = 0.055f + totalScuff * 0.085f
-                val paperDelta = ((pulpS - 128) * 0.72f + (printS - 128) * 0.28f) * fiberRoughness
+                // --- D. Fine Tactile Cardboard Pulp Micro-Texture + Subtle Satin Laminate Sheen ---
+                val pulpS = table[rowNoiseB or (((pxIdx shr 1) + ox) and 255)]
+                val printS = table[rowNoiseA or ((pxIdx + ox) and 255)]
+                val fiberRoughness = 0.042f + wearAmount * 0.075f
+                val paperDelta = ((pulpS - 128) * 0.68f + (printS - 128) * 0.32f) * fiberRoughness
 
-                // Subtle satin laminate sheen wave on intact glossy areas (completely disappears where scuffed to matte paper!)
-                val intactMask = (1f - totalScuff * 1.6f).coerceIn(0f, 1f)
+                // Subtle directional satin sheen on intact laminate (zero sheen on dry scuffed paper)
+                val intactMask = (1f - wearAmount * 1.8f).coerceIn(0f, 1f)
                 val sheenWave = if (intactMask > 0.05f) {
-                    val sw = sin((xLog * 0.09f + yLog * 0.032f + seedF * 0.2f)) * 0.5f + 0.5f
-                    sw.pow(3.2f) * 7.5f * intactMask
+                    val sw = sin((xLog * 0.11f + yLog * 0.028f + seedF * 0.2f)) * 0.5f + 0.5f
+                    sw.pow(3.6f) * 6.5f * intactMask
                 } else 0f
 
                 val outR = (cr + paperDelta + sheenWave).roundToInt().coerceIn(0, 255)
                 val outG = (cg + paperDelta + sheenWave * 0.97f).roundToInt().coerceIn(0, 255)
-                val outB = (cb + paperDelta + sheenWave * 0.92f).roundToInt().coerceIn(0, 255)
+                val outB = (cb + paperDelta + sheenWave * 0.93f).roundToInt().coerceIn(0, 255)
                 val aInt = (edgeAlpha * 255f).roundToInt().coerceIn(0, 255)
                 px[rowOffset + pxIdx] = (aInt shl 24) or (outR shl 16) or (outG shl 8) or outB
             }
