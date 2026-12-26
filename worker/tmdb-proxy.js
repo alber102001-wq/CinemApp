@@ -4,11 +4,84 @@
  * - La app Android solo llama a este Worker por HTTPS, sin llevar la clave en el APK.
  */
 const TMDB_BASE = "https://api.themoviedb.org/3";
+const GITHUB_RELEASES_URL = "https://github.com/alber102001-wq/CinemApp/releases/latest";
 
 const ALLOWED_PATH_RE = /^\/(search\/(multi|movie|tv)|movie\/\d+|tv\/\d+)$/;
+const SHARE_REVIEW_RE = /^\/r\/([a-zA-Z0-9_-]{1,128})\/([a-zA-Z0-9_-]{1,128})$/;
 const RATE_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 60;
 const ipHits = new Map();
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderShareRedirectPage(userId, filmId, searchParams) {
+  const title = escapeHtml((searchParams.get("t") || "Reseña en CinemApp").slice(0, 120));
+  const handle = escapeHtml((searchParams.get("u") || "un cinéfilo").slice(0, 60));
+  const ratingRaw = (searchParams.get("r") || "").slice(0, 10);
+  const rating = /^[0-5](\.[05])?$/.test(ratingRaw) ? ratingRaw : "";
+  const deepLink = `cinemapp://review/${encodeURIComponent(userId)}/${encodeURIComponent(filmId)}`;
+  const intentUrl = `intent://review/${encodeURIComponent(userId)}/${encodeURIComponent(filmId)}#Intent;scheme=cinemapp;package=com.aistudio.cinemapp.vhslib;S.browser_fallback_url=${encodeURIComponent(GITHUB_RELEASES_URL)};end`;
+
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${title} · CinemApp</title>
+  <meta property="og:title" content="${title}${rating ? ` (★ ${rating})` : ""} — CinemApp" />
+  <meta property="og:description" content="Ver la reseña de ${handle} en CinemApp, tu videoteca VHS." />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f5f3ee;
+      background: radial-gradient(circle at 20% 20%, #3d0d1d, #0c0a12 60%); }
+    .card { max-width: 400px; width: 100%; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 26px; padding: 28px 24px; text-align: center; backdrop-filter: blur(18px); }
+    .brand { font-size: 13px; letter-spacing: 2.5px; color: #ffd60a; font-weight: 700; margin-bottom: 10px; }
+    h1 { margin: 0 0 8px; font-size: 26px; line-height: 1.2; }
+    .meta { color: rgba(255,255,255,0.75); font-size: 15px; margin-bottom: 22px; }
+    .btn { display: block; width: 100%; padding: 14px 18px; border-radius: 999px; text-decoration: none; font-weight: 700;
+      font-size: 15px; margin-bottom: 10px; }
+    .primary { background: linear-gradient(90deg, #e5372a, #f5a30a); color: #fff; }
+    .secondary { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+    .hint { font-size: 12px; color: rgba(255,255,255,0.55); margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">CINEMAPP · VIDEOCLUB VHS</div>
+    <h1>${title}</h1>
+    <div class="meta">Reseña de <strong>${handle}</strong>${rating ? ` · ★ ${rating} / 5.0` : ""}</div>
+    <a class="btn primary" href="${intentUrl}">Abrir reseña en CinemApp</a>
+    <a class="btn secondary" href="${GITHUB_RELEASES_URL}">Descargar CinemApp en GitHub</a>
+    <div class="hint">Si tienes CinemApp instalada, se abrirá directamente en la ficha de la película.</div>
+  </div>
+  <script>
+    setTimeout(function() { window.location.href = ${JSON.stringify(deepLink)}; }, 120);
+  </script>
+</body>
+</html>`;
+
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';",
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+    },
+  });
+}
 
 function isRateLimited(ip) {
   const now = Date.now();
@@ -44,6 +117,10 @@ export default {
     }
 
     const url = new URL(request.url);
+    const shareMatch = SHARE_REVIEW_RE.exec(url.pathname);
+    if (shareMatch) {
+      return renderShareRedirectPage(shareMatch[1], shareMatch[2], url.searchParams);
+    }
     if (!ALLOWED_PATH_RE.test(url.pathname)) {
       return new Response(JSON.stringify({ error: "Forbidden path" }), {
         status: 403,

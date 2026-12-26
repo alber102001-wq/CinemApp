@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -75,7 +78,11 @@ fun SharePreviewOverlay(
 
     val hasReview = target is SharePreviewTarget.FilmReview && target.film.review.isNotBlank()
     var includeReview by remember(target) { mutableStateOf(hasReview) }
-    var authorName by remember { mutableStateOf(viewModel.storage.authorName) }
+    val shareHandle = remember(target) { viewModel.activeShareHandle(forVisitingIfActive = true) }
+    var authorName by remember(target, shareHandle) { mutableStateOf(shareHandle) }
+    val reviewDeepLink = remember(target) {
+        if (target is SharePreviewTarget.FilmReview) viewModel.buildReviewShareUrl(target.film) else null
+    }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var pendingSaveFilename by remember { mutableStateOf<String?>(null) }
 
@@ -119,8 +126,8 @@ fun SharePreviewOverlay(
     }
 
     LaunchedEffect(target, includeReview, authorName) {
-        delay(250)
-        val cleanName = authorName.trim().ifBlank { VhsCatalog.DEFAULT_AUTHOR }
+        delay(200)
+        val cleanName = authorName.trim().ifBlank { shareHandle }
         previewBitmap = when (target) {
             is SharePreviewTarget.FilmReview -> {
                 viewModel.shareGen.makeReviewCard(target.film, includeReview, cleanName)
@@ -192,13 +199,10 @@ fun SharePreviewOverlay(
                         GlassDivider()
                     }
                     GlassListRow {
-                        Text("Nombre", fontSize = 16.sp, color = CinemaText)
+                        Text("Alias en tarjeta", fontSize = 16.sp, color = CinemaText)
                         BasicTextField(
                             value = authorName,
-                            onValueChange = {
-                                authorName = it
-                                viewModel.setAuthorName(it)
-                            },
+                            onValueChange = { authorName = it },
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = CinemaAccent,
@@ -206,12 +210,77 @@ fun SharePreviewOverlay(
                                 textAlign = TextAlign.End,
                             ),
                             cursorBrush = SolidColor(CinemaAccent),
-                            modifier = Modifier.fillMaxWidth(0.62f),
+                            modifier = Modifier.fillMaxWidth(0.58f),
                         )
+                    }
+                    if (reviewDeepLink != null) {
+                        GlassDivider()
+                        GlassListRow {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Enlace a la reseña", fontSize = 15.sp, color = CinemaText)
+                                Text(
+                                    text = "Abre tu reseña en CinemApp o lleva a GitHub",
+                                    fontSize = 12.sp,
+                                    color = CinemaTextSecondary,
+                                )
+                            }
+                            Text(
+                                text = "Copiar",
+                                fontSize = 14.sp,
+                                color = CinemaAccent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CinemaAccent.copy(alpha = 0.16f))
+                                    .clickable {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        cm?.setPrimaryClip(ClipData.newPlainText("CinemApp", reviewDeepLink))
+                                        Toast.makeText(context, "Enlace copiado al portapapeles", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
 
                 Spacer(Modifier.height(12.dp))
+
+                if (reviewDeepLink != null) {
+                    CinemaPillButton(
+                        text = "Compartir en Historia de Instagram",
+                        primary = true,
+                        enabled = previewBitmap != null,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                            val bmp = previewBitmap ?: return@CinemaPillButton
+                            // Copy deep link automatically so the user can drop Instagram's Link Sticker right over the card
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("CinemApp", reviewDeepLink))
+                            scope.launch {
+                                val igIntent = viewModel.createInstagramStoryIntent(bmp, filename, reviewDeepLink)
+                                if (igIntent != null && igIntent.resolveActivity(context.packageManager) != null) {
+                                    Toast.makeText(
+                                        context,
+                                        "Enlace copiado: pega el sticker de Enlace en tu historia",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                    runCatching { context.startActivity(igIntent) }
+                                } else {
+                                    // Fallback to system share sheet with both image + clickable deep link
+                                    val shareText = "Mi reseña en CinemApp: $reviewDeepLink"
+                                    val fallback = viewModel.shareBitmap(bmp, filename, shareText)
+                                    if (fallback != null) {
+                                        runCatching {
+                                            context.startActivity(Intent.createChooser(fallback, "Compartir reseña"))
+                                        }
+                                    } else {
+                                        Toast.makeText(context, "Instagram no está instalado", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -219,13 +288,20 @@ fun SharePreviewOverlay(
                 ) {
                     CinemaPillButton(
                         text = "Compartir",
-                        primary = true,
+                        primary = reviewDeepLink == null,
                         enabled = previewBitmap != null,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             val bmp = previewBitmap ?: return@CinemaPillButton
                             scope.launch {
-                                val intent = viewModel.shareBitmap(bmp, filename)
+                                val shareText = if (target is SharePreviewTarget.FilmReview && reviewDeepLink != null) {
+                                    "Mi reseña de «${target.film.title}» en CinemApp: $reviewDeepLink"
+                                } else null
+                                if (reviewDeepLink != null) {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("CinemApp", reviewDeepLink))
+                                }
+                                val intent = viewModel.shareBitmap(bmp, filename, shareText)
                                 if (intent != null) {
                                     runCatching {
                                         context.startActivity(Intent.createChooser(intent, "Compartir imagen"))

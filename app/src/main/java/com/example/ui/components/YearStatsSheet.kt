@@ -298,11 +298,14 @@ fun YearStatsSheet(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Generate "Mi 2026 en CinemApp" collage share image button
+                // Launch unified Movies + TV Series CinemApp Wrapped experience!
+                val unifiedYearCount = remember(state.allFilms, selectedYear) {
+                    state.allFilms.count { f -> !f.isPending && (selectedYear == "Todo" || f.watchedYear == selectedYear) }
+                }
                 val collageBtnText = if (selectedYear == "Todo") {
-                    "Generar imagen «Mi videoteca en CinemApp»"
+                    "Ver mi CinemApp Wrapped histórico 🎬"
                 } else {
-                    "Generar imagen «Mi $selectedYear en CinemApp»"
+                    "Ver mi CinemApp Wrapped $selectedYear ✨"
                 }
                 Box(
                     modifier = Modifier
@@ -314,8 +317,8 @@ fun YearStatsSheet(
                             )
                         )
                         .testTag("generate_year_collage_button")
-                        .clickable(enabled = yearFilms.isNotEmpty()) {
-                            viewModel.openYearCollageShare(selectedYear)
+                        .clickable(enabled = unifiedYearCount > 0) {
+                            viewModel.openWrapped(selectedYear)
                         }
                         .padding(vertical = 13.dp, horizontal = 16.dp),
                     contentAlignment = Alignment.Center,

@@ -66,6 +66,7 @@ sealed interface ActiveOverlay {
     data object Settings : ActiveOverlay
     data object Profile : ActiveOverlay
     data class YearStats(val selectedYear: String) : ActiveOverlay
+    data class Wrapped(val yearLabel: String) : ActiveOverlay
 }
 
 sealed interface SharePreviewTarget {
@@ -120,7 +121,7 @@ class CinemAppViewModel(
     val shareGen: ShareImageGenerator,
     private val firestoreRepo: FirestoreFilmRepository,
     private val socialRepo: SocialRepository,
-    private val currentUserId: String,
+    val currentUserId: String,
     val userDisplayName: String?,
     val userEmail: String?,
 ) : ViewModel() {
@@ -134,9 +135,8 @@ class CinemAppViewModel(
     private val _spineVersion = MutableStateFlow(0)
     val spineVersion: StateFlow<Int> = _spineVersion.asStateFlow()
 
-    private val initialAuthor = storage.customAuthorOrNull
-        ?: userDisplayName?.takeIf { it.isNotBlank() }
-        ?: VhsCatalog.DEFAULT_AUTHOR
+    private val initialAuthor = userDisplayName?.takeIf { it.isNotBlank() }
+        ?: "cinéfilo"
 
     private val _uiState = MutableStateFlow(
         CinemAppUiState(
@@ -217,7 +217,7 @@ class CinemAppViewModel(
             socialRepo.observeOwnProfile(currentUserId).collect { prof ->
                 if (prof != null) {
                     _uiState.update { st ->
-                        val effectiveAuthor = storage.customAuthorOrNull ?: prof.displayName
+                        val effectiveAuthor = resolveShareHandle(prof, userDisplayName)
                         st.copy(ownProfile = prof, authorName = effectiveAuthor)
                     }
                 }
@@ -668,13 +668,82 @@ class CinemAppViewModel(
     }
 
     fun openYearCollageShare(yearLabel: String) {
-        val st = _uiState.value
-        val films = st.allFilms.filter { f ->
-            f.type == st.tab && !f.isPending && (yearLabel == "Todo" || f.watchedYear == yearLabel)
-        }
         _uiState.update {
-            it.copy(shareTarget = SharePreviewTarget.YearCollage(yearLabel, st.tab, films))
+            it.copy(activeOverlay = ActiveOverlay.Wrapped(yearLabel))
         }
+    }
+
+    fun openWrapped(yearLabel: String) {
+        _uiState.update {
+            it.copy(activeOverlay = ActiveOverlay.Wrapped(yearLabel))
+        }
+    }
+
+    /** Returns the active share signature (@handle of the currently signed-in account, or visited user when viewing a friend's review). */
+    fun activeShareHandle(forVisitingIfActive: Boolean = true): String {
+        val st = _uiState.value
+        if (forVisitingIfActive && st.visitingProfile != null) {
+            return resolveShareHandle(st.visitingProfile, st.visitingProfile.displayName)
+        }
+        return resolveShareHandle(st.ownProfile, userDisplayName)
+    }
+
+    /** Builds the smart deep-link URL for a specific film review in a user's profile. */
+    fun buildReviewShareUrl(film: Film): String {
+        val st = _uiState.value
+        val ownerId = st.visitingProfile?.userId ?: currentUserId
+        val base = storage.tmdbProxyUrl.ifBlank { "https://cinemapp-tmdb-proxy.alber102001.workers.dev" }
+        val encodedTitle = Uri.encode(film.title)
+        val handle = Uri.encode(activeShareHandle(forVisitingIfActive = true))
+        val ratingStr = if (film.rating > 0f) String.format(Locale.US, "%.1f", film.rating) else ""
+        return "$base/r/${Uri.encode(ownerId)}/${Uri.encode(film.id)}?t=$encodedTitle&u=$handle&r=$ratingStr"
+    }
+
+    /** Handles an incoming deep link (https://.../r/{uid}/{filmId} or cinemapp://review/{uid}/{filmId}). */
+    fun handleDeepLink(uri: Uri?) {
+        if (uri == null) return
+        val segments = uri.pathSegments.orEmpty()
+        var targetUid: String? = null
+        var targetFilmId: String? = null
+        if (uri.scheme.equals("cinemapp", ignoreCase = true) && uri.host.equals("review", ignoreCase = true)) {
+            targetUid = segments.getOrNull(0)
+            targetFilmId = segments.getOrNull(1)
+        } else if (segments.size >= 3 && segments[0] == "r") {
+            targetUid = segments[1]
+            targetFilmId = segments[2]
+        }
+        val uid = targetUid?.trim()?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return
+        val fid = targetFilmId?.trim()?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return
+
+        if (uid == currentUserId) {
+            val ownMatch = _uiState.value.ownFilms.firstOrNull { it.id == fid }
+            if (ownMatch != null) {
+                _uiState.update { st ->
+                    recomputeShelf(
+                        st.copy(
+                            visitingProfile = null,
+                            allFilms = st.ownFilms,
+                            tab = ownMatch.type,
+                            activeOverlay = ActiveOverlay.FilmDetail(ownMatch.id),
+                        )
+                    )
+                }
+            } else {
+                // Own films might still be loading; open detail anyway once loaded
+                _uiState.update { it.copy(activeOverlay = ActiveOverlay.FilmDetail(fid)) }
+            }
+        } else {
+            visitFriend(targetUserId = uid, openFilmIdAfterLoad = fid)
+        }
+    }
+
+    private fun resolveShareHandle(profile: UserProfile?, fallbackDisplay: String?): String {
+        val h = profile?.handle?.trim().orEmpty()
+        if (h.isNotBlank()) return "@$h"
+        val dn = profile?.displayName?.trim()?.takeIf { it.isNotBlank() }
+            ?: fallbackDisplay?.trim()?.takeIf { it.isNotBlank() }
+            ?: "cinéfilo"
+        return dn
     }
 
     fun closeSharePreview() {
@@ -1061,7 +1130,7 @@ class CinemAppViewModel(
             val res = socialRepo.updateOwnProfile(candidate)
             res.onSuccess { updated ->
                 _uiState.update { st ->
-                    val effectiveAuthor = storage.customAuthorOrNull ?: updated.displayName
+                    val effectiveAuthor = resolveShareHandle(updated, userDisplayName)
                     st.copy(ownProfile = updated, authorName = effectiveAuthor, toastMessage = "Perfil guardado")
                 }
             }
@@ -1155,7 +1224,12 @@ class CinemAppViewModel(
         }
     }
 
-    fun visitFriend(targetUserId: String, fallbackName: String = "", fallbackHandle: String = "") {
+    fun visitFriend(
+        targetUserId: String,
+        fallbackName: String = "",
+        fallbackHandle: String = "",
+        openFilmIdAfterLoad: String? = null,
+    ) {
         _uiState.update { it.copy(isLoadingFriend = true) }
         viewModelScope.launch {
             val profile = socialRepo.getProfile(targetUserId) ?: UserProfile(
@@ -1166,18 +1240,29 @@ class CinemAppViewModel(
             val filmsRes = socialRepo.loadFriendFilms(targetUserId)
             if (filmsRes.isSuccess) {
                 val friendFilms = filmsRes.getOrThrow()
+                val targetFilm = openFilmIdAfterLoad?.let { fid -> friendFilms.firstOrNull { it.id == fid } }
                 _uiState.update { st ->
                     recomputeShelf(
                         st.copy(
                             visitingProfile = profile,
                             allFilms = friendFilms,
+                            tab = targetFilm?.type ?: st.tab,
                             commonTitlesCount = computeCommonCount(st.ownFilms, friendFilms),
-                            activeOverlay = ActiveOverlay.None,
+                            activeOverlay = if (targetFilm != null) {
+                                ActiveOverlay.FilmDetail(targetFilm.id)
+                            } else {
+                                ActiveOverlay.None
+                            },
                             isLoadingFriend = false,
                             yearFilter = "all",
                             genreFilter = null,
                             pendingOnly = false,
                             searchQuery = "",
+                            toastMessage = if (openFilmIdAfterLoad != null && targetFilm == null) {
+                                "No se encontró esa reseña en el perfil de @${profile.handle}"
+                            } else {
+                                st.toastMessage
+                            },
                         )
                     )
                 }
@@ -1267,7 +1352,7 @@ class CinemAppViewModel(
         }
     }
 
-    suspend fun shareBitmap(bitmap: Bitmap, filename: String): Intent? = withContext(Dispatchers.IO) {
+    suspend fun shareBitmap(bitmap: Bitmap, filename: String, shareText: String? = null): Intent? = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(appContext.cacheDir, "shared").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
@@ -1277,10 +1362,32 @@ class CinemAppViewModel(
             Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
+                if (!shareText.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }.getOrNull()
     }
+
+    suspend fun createInstagramStoryIntent(bitmap: Bitmap, filename: String, attributionUrl: String? = null): Intent? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(appContext.cacheDir, "shared").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val file = File(dir, filename)
+                FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                val uri: Uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
+                appContext.grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                Intent("com.instagram.share.ADD_TO_STORY").apply {
+                    setDataAndType(uri, "image/png")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (!attributionUrl.isNullOrBlank()) {
+                        putExtra("content_url", attributionUrl)
+                    }
+                }
+            }.getOrNull()
+        }
 
     suspend fun saveBitmapToGallery(bitmap: Bitmap, filename: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {

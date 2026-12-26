@@ -23,12 +23,32 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyApplication">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Custom scheme deep link: cinemapp://review/{userId}/{filmId} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="cinemapp"
+                    android:host="review" />
+            </intent-filter>
+            <!-- HTTPS smart share link: https://cinemapp-tmdb-proxy.alber102001.workers.dev/r/{userId}/{filmId} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="cinemapp-tmdb-proxy.alber102001.workers.dev"
+                    android:pathPrefix="/r/" />
             </intent-filter>
         </activity>
 

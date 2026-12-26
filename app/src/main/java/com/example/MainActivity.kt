@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -45,6 +47,7 @@ import com.example.ui.components.LiquidMorphOverlay
 import com.example.ui.components.ProfileOverlay
 import com.example.ui.components.SharePreviewOverlay
 import com.example.ui.components.ShelfScreen
+import com.example.ui.components.WrappedOverlay
 import com.example.ui.components.YearStatsSheet
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalStrings
@@ -59,8 +62,17 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private val pendingDeepLink = mutableStateOf<Uri?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { pendingDeepLink.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent?.data?.let { pendingDeepLink.value = it }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -127,6 +139,15 @@ class MainActivity : ComponentActivity() {
                         )
                         val state by viewModel.uiState.collectAsStateWithLifecycle()
                         val appStrings = remember(state.appLanguage) { stringsFor(state.appLanguage) }
+                        val deepLinkUri by pendingDeepLink
+
+                        LaunchedEffect(deepLinkUri) {
+                            val uri = deepLinkUri
+                            if (uri != null) {
+                                viewModel.handleDeepLink(uri)
+                                pendingDeepLink.value = null
+                            }
+                        }
 
                         LaunchedEffect(state.toastMessage) {
                             val msg = state.toastMessage
@@ -202,6 +223,14 @@ class MainActivity : ComponentActivity() {
                                             onRequestClose = requestClose,
                                         )
                                     }
+                                }
+                                is ActiveOverlay.Wrapped -> {
+                                    WrappedOverlay(
+                                        yearLabel = ov.yearLabel,
+                                        state = state,
+                                        viewModel = viewModel,
+                                        onClose = { viewModel.closeOverlay() },
+                                    )
                                 }
                             }
 
