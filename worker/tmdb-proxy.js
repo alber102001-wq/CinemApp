@@ -5,6 +5,28 @@
  */
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const GITHUB_RELEASES_URL = "https://github.com/alber102001-wq/CinemApp/releases/latest";
+const WEB_APP_BASE = "https://alber102001-wq.github.io/CinemApp/app/";
+
+const ALLOWED_ORIGINS = [
+  "https://alber102001-wq.github.io",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
+  "tauri://localhost",
+];
+
+function getCorsHeaders(request) {
+  const origin = request.headers.get("Origin") || "";
+  const isAllowed =
+    ALLOWED_ORIGINS.includes(origin) ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  if (!isAllowed) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Accept",
+    "Vary": "Origin",
+  };
+}
 
 const ALLOWED_PATH_RE = /^\/(search\/(multi|movie|tv)|movie\/\d+|tv\/\d+)$/;
 const SHARE_REVIEW_RE = /^\/r\/([a-zA-Z0-9_-]{1,128})\/([a-zA-Z0-9_-]{1,128})$/;
@@ -27,7 +49,8 @@ function renderShareRedirectPage(userId, filmId, searchParams) {
   const ratingRaw = (searchParams.get("r") || "").slice(0, 10);
   const rating = /^[0-5](\.[05])?$/.test(ratingRaw) ? ratingRaw : "";
   const deepLink = `cinemapp://review/${encodeURIComponent(userId)}/${encodeURIComponent(filmId)}`;
-  const intentUrl = `intent://review/${encodeURIComponent(userId)}/${encodeURIComponent(filmId)}#Intent;scheme=cinemapp;package=com.aistudio.cinemapp.vhslib;S.browser_fallback_url=${encodeURIComponent(GITHUB_RELEASES_URL)};end`;
+  const webLink = `${WEB_APP_BASE}#/review/${encodeURIComponent(userId)}/${encodeURIComponent(filmId)}`;
+  const intentUrl = `intent://review/${encodeURIComponent(userId)}/${encodeURIComponent(filmId)}#Intent;scheme=cinemapp;package=com.aistudio.cinemapp.vhslib;S.browser_fallback_url=${encodeURIComponent(webLink)};end`;
 
   const html = `<!doctype html>
 <html lang="es">
@@ -60,6 +83,7 @@ function renderShareRedirectPage(userId, filmId, searchParams) {
     <h1>${title}</h1>
     <div class="meta">Reseña de <strong>${handle}</strong>${rating ? ` · ★ ${rating} / 5.0` : ""}</div>
     <a class="btn primary" href="${intentUrl}">Abrir reseña en CinemApp</a>
+    <a class="btn secondary" href="${webLink}">Abrir en CinemApp Web / Escritorio</a>
     <a class="btn secondary" href="${GITHUB_RELEASES_URL}">Descargar CinemApp en GitHub</a>
     <div class="hint">Si tienes CinemApp instalada, se abrirá directamente en la ficha de la película.</div>
   </div>
@@ -97,6 +121,12 @@ function isRateLimited(ip) {
 
 export default {
   async fetch(request, env) {
+    const cors = getCorsHeaders(request);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
     const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
     if (isRateLimited(clientIp)) {
       return new Response(JSON.stringify({ error: "Too many requests" }), {
@@ -105,6 +135,7 @@ export default {
           "Content-Type": "application/json",
           "Retry-After": "60",
           "X-Content-Type-Options": "nosniff",
+          ...cors,
         },
       });
     }
@@ -112,7 +143,7 @@ export default {
     if (request.method !== "GET") {
       return new Response(JSON.stringify({ error: "Method not allowed" }), {
         status: 405,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cors },
       });
     }
 
@@ -171,6 +202,7 @@ export default {
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
         "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
+        ...cors,
       },
     });
   },

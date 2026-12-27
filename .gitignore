@@ -22,3 +22,7 @@ debug.keystore
 .antigravity/
 .wrangler/
 **/.wrangler/
+desktop/node_modules/
+desktop/dist/
+desktop/release/
+desktop/src-tauri/target/

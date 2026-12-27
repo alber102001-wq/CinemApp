@@ -15,6 +15,7 @@ const I18N = {
     hero_desc:
       "Cada película o serie que ves se convierte en una cinta VHS única sobre una estantería iluminada de madera envejecida. Valora, escribe reseñas, sigue a tus amigos y revive tu año con CinemApp Wrapped.",
     hero_download: "Descargar última versión (APK)",
+    hero_web: "Abrir en Escritorio / Web",
     hero_github: "Ver en GitHub",
     pill_sync: "☁️ Sincronización con Google",
     pill_langs: "🌍 6 idiomas",
@@ -82,6 +83,7 @@ const I18N = {
     hero_desc:
       "Every movie or TV show you watch becomes a unique VHS tape on a warmly lit aged-wood shelf. Rate titles, write reviews, follow friends, and relive your year with CinemApp Wrapped.",
     hero_download: "Download latest release (APK)",
+    hero_web: "Open Desktop / Web App",
     hero_github: "View on GitHub",
     pill_sync: "☁️ Google Cloud Sync",
     pill_langs: "🌍 6 languages",
