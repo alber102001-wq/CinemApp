@@ -1203,9 +1203,22 @@ async function computeStyle(f, loadLogo = true) {
 
 /* ---------- Public Spine & Front Renderers ---------- */
 
+async function ensureFontsLoaded(fontSpec) {
+  if (!document.fonts || !document.fonts.load) return;
+  const tasks = [
+    document.fonts.load(`${fontSpec.weight} 48px "${fontSpec.name}"`),
+    document.fonts.load(`700 14px "Oswald"`),
+    document.fonts.load(`400 18px "Anton"`),
+  ];
+  await Promise.race([
+    Promise.allSettled(tasks),
+    new Promise((res) => setTimeout(res, 1500)),
+  ]);
+}
+
 export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
   const { showStickers = true } = options;
-  const S = 2.5;
+  const S = 3;
   const W = spineLogicalWidth(f);
   const H = 300;
   canvas.width = Math.round(W * S);
@@ -1214,11 +1227,8 @@ export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
   ctx.setTransform(S, 0, 0, S, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  if (document.fonts && document.fonts.ready) {
-    await document.fonts.ready.catch(() => {});
-  }
-
   const st = await computeStyle(f, true);
+  await ensureFontsLoaded(st.fontSpec);
   const { rVals, r, img, logo, dk, eff } = st;
 
   ctx.fillStyle = rgbStr(st.baseRgb);
@@ -1453,7 +1463,7 @@ export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
 }
 
 export async function renderVhsFrontToCanvas(canvas, f) {
-  const S = 2.5;
+  const S = 3;
   const FW = 164;
   const FH = 300;
   canvas.width = Math.round(FW * S);
@@ -1462,11 +1472,8 @@ export async function renderVhsFrontToCanvas(canvas, f) {
   ctx.setTransform(S, 0, 0, S, 0, 0);
   ctx.clearRect(0, 0, FW, FH);
 
-  if (document.fonts && document.fonts.ready) {
-    await document.fonts.ready.catch(() => {});
-  }
-
   const st = await computeStyle(f, false);
+  await ensureFontsLoaded(st.fontSpec);
   const { rVals, r, img, dk } = st;
 
   ctx.fillStyle = rgbStr(st.baseRgb);

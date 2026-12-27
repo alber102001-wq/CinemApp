@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { fetchTmdbDetails, searchTmdbMulti, tmdbPosterUrl } from "../services/tmdb";
+import StarRating from "./StarRating";
 
 export default function AddFilmModal({ defaultTab, langCode, strings, onClose, onAdd }) {
   const [query, setQuery] = useState("");
@@ -196,18 +197,8 @@ export default function AddFilmModal({ defaultTab, langCode, strings, onClose, o
           {!pending && (
             <>
               <div className="glass-row">
-                <span>
-                  {strings.rating}: <strong style={{ color: "#ffd60a" }}>★ {rating.toFixed(1)}</strong>
-                </span>
-                <input
-                  type="range"
-                  min="0"
-                  max="5"
-                  step="0.5"
-                  value={rating}
-                  onChange={(e) => setRating(Number(e.target.value))}
-                  style={{ width: 180 }}
-                />
+                <span>{strings.rating}</span>
+                <StarRating value={rating} onChange={setRating} size={32} />
               </div>
 
               <div className="glass-row">

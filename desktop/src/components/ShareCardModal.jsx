@@ -47,33 +47,52 @@ export default function ShareCardModal({
           </button>
         </div>
 
-        <div className="share-canvas-wrap">
-          <canvas ref={canvasRef} className="share-preview-canvas" />
-        </div>
-
-        {film?.review?.trim() && (
-          <div className="glass-row toggle-row" style={{ marginTop: 12 }}>
-            <span>{strings.includeReview}</span>
-            <label className="ios-switch">
-              <input
-                type="checkbox"
-                checked={includeReview}
-                onChange={(e) => setIncludeReview(e.target.checked)}
-              />
-              <span className="slider" />
-            </label>
+        <div className="share-desktop-grid">
+          <div className="share-canvas-wrap">
+            <canvas ref={canvasRef} className="share-preview-canvas" />
           </div>
-        )}
 
-        <div className="two-col" style={{ marginTop: 14 }}>
-          <button type="button" className="glass-btn" onClick={handleCopyLink}>
-            <Link2 size={16} />
-            <span>{strings.copyLink}</span>
-          </button>
-          <button type="button" className="primary-btn" onClick={handleDownload}>
-            <Download size={16} />
-            <span>{strings.downloadPng}</span>
-          </button>
+          <div className="share-controls-col">
+            <h3 style={{ margin: "0 0 6px" }}>{film.title}</h3>
+            <p className="muted-hint" style={{ margin: "0 0 18px" }}>
+              Tarjeta vertical 9:16 en alta resolución (1080×1920) firmada con <strong>{handle}</strong>.
+            </p>
+
+            {film?.review?.trim() && (
+              <div className="glass-row toggle-row">
+                <span>{strings.includeReview}</span>
+                <label className="ios-switch">
+                  <input
+                    type="checkbox"
+                    checked={includeReview}
+                    onChange={(e) => setIncludeReview(e.target.checked)}
+                  />
+                  <span className="slider" />
+                </label>
+              </div>
+            )}
+
+            <div className="form-stack" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="primary-btn"
+                style={{ justifyContent: "center" }}
+                onClick={handleDownload}
+              >
+                <Download size={16} />
+                <span>{strings.downloadPng}</span>
+              </button>
+              <button
+                type="button"
+                className="glass-btn"
+                style={{ justifyContent: "center" }}
+                onClick={handleCopyLink}
+              >
+                <Link2 size={16} />
+                <span>{strings.copyLink}</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

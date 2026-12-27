@@ -199,8 +199,9 @@ body,
 
 /* ---------- Ceiling Lamps & Neon Sign ---------- */
 .videoclub-viewport {
-  padding: 0 28px 124px;
-  max-width: 1560px;
+  padding: 0 24px 128px;
+  width: 100%;
+  max-width: 1920px;
   margin: 0 auto;
 }
 
@@ -320,7 +321,7 @@ body,
 }
 
 .shelf-backwall {
-  padding: 20px 18px 0;
+  padding: 20px 14px 0;
   background:
     linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(28, 17, 11, 0.18) 18%, rgba(24, 15, 10, 0.14) 85%, rgba(0, 0, 0, 0.36) 100%),
     repeating-linear-gradient(90deg, #1b110b 0px, #1f140d 3px, #170e09 7px);
@@ -331,9 +332,8 @@ body,
   align-items: flex-end;
   gap: 1px;
   flex-wrap: nowrap;
-  overflow-x: auto;
+  overflow: visible;
   padding-bottom: 1px;
-  scrollbar-width: thin;
 }
 
 .vhs-tape-btn {
@@ -524,15 +524,18 @@ body,
 }
 
 .detail-modal {
-  max-width: 920px;
+  max-width: 1080px;
+  padding: 32px;
 }
 
 .medium-modal {
-  max-width: 560px;
+  max-width: 740px;
+  padding: 30px;
 }
 
 .share-modal {
-  max-width: 440px;
+  max-width: 780px;
+  padding: 28px;
 }
 
 .modal-header {
@@ -570,8 +573,8 @@ body,
 /* ---------- 3D VHS Slipcase ---------- */
 .detail-grid {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  gap: 28px;
+  grid-template-columns: 330px 1fr;
+  gap: 36px;
   align-items: start;
 }
 
@@ -1338,6 +1341,19 @@ body,
 }
 
 /* ---------- Share Card Preview ---------- */
+.share-desktop-grid {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+@media (max-width: 680px) {
+  .share-desktop-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .share-canvas-wrap {
   display: flex;
   justify-content: center;
@@ -1345,10 +1361,50 @@ body,
 
 .share-preview-canvas {
   width: 100%;
-  max-width: 280px;
+  max-width: 300px;
   aspect-ratio: 9 / 16;
   border-radius: 18px;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- Clean Interactive 5-Star SVG Widget ---------- */
+.star-svg-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.star-svg-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease;
+}
+
+.star-svg-btn:not(:disabled):hover {
+  transform: scale(1.14);
+}
+
+.star-svg-btn:disabled {
+  cursor: default;
+}
+
+.star-rating-val {
+  margin-left: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffd84a;
+  min-width: 32px;
+}
+
+.desktop-review-area {
+  min-height: 156px;
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 .review-readonly {

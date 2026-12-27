@@ -1,43 +1,7 @@
 import React, { useState } from "react";
-import { X, Share2, Trash2, Sliders, Star } from "lucide-react";
+import { X, Share2, Trash2 } from "lucide-react";
 import VhsBox3D from "./VhsBox3D";
-import { VHS_ARCH, VHS_ARCHETYPES, VHS_FONTS, VHS_SCHEMES } from "../engine/vhsArtEngine";
-
-function StarPicker({ value, onChange, disabled }) {
-  const steps = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
-  return (
-    <div className="star-picker">
-      <div className="star-visual">
-        {[1, 2, 3, 4, 5].map((n) => {
-          const fill = value >= n ? "full" : value >= n - 0.5 ? "half" : "empty";
-          return (
-            <span key={n} className={`star-icon ${fill}`}>
-              {fill === "full" ? "★" : fill === "half" ? "⯪" : "☆"}
-            </span>
-          );
-        })}
-        <span className="star-num">{value > 0 ? value.toFixed(1) : "—"}</span>
-      </div>
-      {!disabled && (
-        <div className="star-chips">
-          <button type="button" className={value === 0 ? "chip active" : "chip"} onClick={() => onChange(0)}>
-            0
-          </button>
-          {steps.map((s) => (
-            <button
-              key={s}
-              type="button"
-              className={value === s ? "chip active" : "chip"}
-              onClick={() => onChange(s)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+import StarRating from "./StarRating";
 
 export default function FilmDetailModal({
   film,
@@ -50,7 +14,6 @@ export default function FilmDetailModal({
   onShare,
 }) {
   const [draft, setDraft] = useState({ ...film });
-  const [showSpineCustom, setShowSpineCustom] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -83,20 +46,10 @@ export default function FilmDetailModal({
                 <Share2 size={16} />
                 <span>{strings.share}</span>
               </button>
-              {!readOnly && (
-                <button
-                  type="button"
-                  className={showSpineCustom ? "glass-btn active" : "glass-btn"}
-                  onClick={() => setShowSpineCustom((v) => !v)}
-                >
-                  <Sliders size={16} />
-                  <span>{strings.customizeSpine}</span>
-                </button>
-              )}
             </div>
           </div>
 
-          {/* Right Column: Metadata, Rating, Review & Customization */}
+          {/* Right Column: Metadata, Rating & Review */}
           <div className="detail-right">
             <h2 className="detail-title">{draft.title}</h2>
             <p className="detail-meta">
@@ -125,16 +78,12 @@ export default function FilmDetailModal({
             )}
 
             {!draft.pending && (
-              <div className="glass-row col">
-                <div className="row-head">
-                  <span>
-                    <Star size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />
-                    {strings.rating}
-                  </span>
-                </div>
-                <StarPicker
+              <div className="glass-row">
+                <span>{strings.rating}</span>
+                <StarRating
                   value={draft.rating || 0}
-                  disabled={readOnly}
+                  readOnly={readOnly}
+                  size={34}
                   onChange={(r) => setDraft((d) => ({ ...d, rating: r }))}
                 />
               </div>
@@ -159,8 +108,8 @@ export default function FilmDetailModal({
                 <p className="review-readonly">{draft.review || "—"}</p>
               ) : (
                 <textarea
-                  className="glass-textarea"
-                  rows={5}
+                  className="glass-textarea desktop-review-area"
+                  rows={7}
                   maxLength={5000}
                   placeholder={strings.reviewPlaceholder}
                   value={draft.review || ""}
@@ -168,66 +117,6 @@ export default function FilmDetailModal({
                 />
               )}
             </div>
-
-            {showSpineCustom && !readOnly && (
-              <div className="glass-row col spine-custom-box">
-                <label>{strings.spineColor}</label>
-                <div className="chip-row">
-                  <button
-                    type="button"
-                    className={draft.scheme == null || draft.scheme < 0 ? "chip active" : "chip"}
-                    onClick={() => setDraft((d) => ({ ...d, scheme: -1 }))}
-                  >
-                    {strings.auto}
-                  </button>
-                  {VHS_SCHEMES.map((label, idx) => (
-                    <button
-                      key={label}
-                      type="button"
-                      className={draft.scheme === idx ? "chip active" : "chip"}
-                      onClick={() => setDraft((d) => ({ ...d, scheme: idx }))}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <label style={{ marginTop: 10 }}>{strings.spineLayout}</label>
-                <div className="chip-row">
-                  <button
-                    type="button"
-                    className={!draft.arch ? "chip active" : "chip"}
-                    onClick={() => setDraft((d) => ({ ...d, arch: null }))}
-                  >
-                    {strings.auto}
-                  </button>
-                  {VHS_ARCHETYPES.map((a) => (
-                    <button
-                      key={a}
-                      type="button"
-                      className={draft.arch === a ? "chip active" : "chip"}
-                      onClick={() => setDraft((d) => ({ ...d, arch: a }))}
-                    >
-                      {VHS_ARCH[a].label}
-                    </button>
-                  ))}
-                </div>
-
-                <label style={{ marginTop: 10 }}>{strings.spineFont}</label>
-                <select
-                  className="glass-select"
-                  value={draft.font == null ? -1 : draft.font}
-                  onChange={(e) => setDraft((d) => ({ ...d, font: Number(e.target.value) }))}
-                >
-                  <option value={-1}>{strings.auto}</option>
-                  {VHS_FONTS.map((f, idx) => (
-                    <option key={f.name} value={idx}>
-                      {f.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
 
             {!readOnly && (
               <div className="modal-footer-actions">
