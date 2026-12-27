@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { X, Share2, Trash2, Sliders, Star } from "lucide-react";
 import VhsBox3D from "./VhsBox3D";
-import { VHS_ARCHETYPES, VHS_FONTS, VHS_PALETTES } from "../engine/vhsArtEngine";
+import { VHS_ARCH, VHS_ARCHETYPES, VHS_FONTS, VHS_SCHEMES } from "../engine/vhsArtEngine";
 
 function StarPicker({ value, onChange, disabled }) {
   const steps = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -172,42 +172,22 @@ export default function FilmDetailModal({
             {showSpineCustom && !readOnly && (
               <div className="glass-row col spine-custom-box">
                 <label>{strings.spineColor}</label>
-                <div className="palette-dots">
-                  <button
-                    type="button"
-                    className={draft.scheme == null || draft.scheme < 0 ? "pal-dot auto active" : "pal-dot auto"}
-                    onClick={() => setDraft((d) => ({ ...d, scheme: -1 }))}
-                  >
-                    A
-                  </button>
-                  {VHS_PALETTES.map((p, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={draft.scheme === idx ? "pal-dot active" : "pal-dot"}
-                      style={{ background: p.bg, borderColor: p.accent }}
-                      onClick={() => setDraft((d) => ({ ...d, scheme: idx }))}
-                    />
-                  ))}
-                </div>
-
-                <label style={{ marginTop: 10 }}>{strings.spineFont}</label>
                 <div className="chip-row">
                   <button
                     type="button"
-                    className={draft.font == null || draft.font < 0 ? "chip active" : "chip"}
-                    onClick={() => setDraft((d) => ({ ...d, font: -1 }))}
+                    className={draft.scheme == null || draft.scheme < 0 ? "chip active" : "chip"}
+                    onClick={() => setDraft((d) => ({ ...d, scheme: -1 }))}
                   >
                     {strings.auto}
                   </button>
-                  {VHS_FONTS.map((f, idx) => (
+                  {VHS_SCHEMES.map((label, idx) => (
                     <button
-                      key={f.name}
+                      key={label}
                       type="button"
-                      className={draft.font === idx ? "chip active" : "chip"}
-                      onClick={() => setDraft((d) => ({ ...d, font: idx }))}
+                      className={draft.scheme === idx ? "chip active" : "chip"}
+                      onClick={() => setDraft((d) => ({ ...d, scheme: idx }))}
                     >
-                      {f.name}
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -228,10 +208,24 @@ export default function FilmDetailModal({
                       className={draft.arch === a ? "chip active" : "chip"}
                       onClick={() => setDraft((d) => ({ ...d, arch: a }))}
                     >
-                      {a}
+                      {VHS_ARCH[a].label}
                     </button>
                   ))}
                 </div>
+
+                <label style={{ marginTop: 10 }}>{strings.spineFont}</label>
+                <select
+                  className="glass-select"
+                  value={draft.font == null ? -1 : draft.font}
+                  onChange={(e) => setDraft((d) => ({ ...d, font: Number(e.target.value) }))}
+                >
+                  <option value={-1}>{strings.auto}</option>
+                  {VHS_FONTS.map((f, idx) => (
+                    <option key={f.name} value={idx}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 

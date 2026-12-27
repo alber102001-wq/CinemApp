@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { renderVhsSpineToCanvas } from "../engine/vhsArtEngine";
-import { tmdbPosterUrl } from "../services/tmdb";
+import { renderVhsFrontToCanvas, renderVhsSpineToCanvas } from "../engine/vhsArtEngine";
 
 export default function VhsBox3D({ film, showStickers = true }) {
   const spineCanvasRef = useRef(null);
+  const frontCanvasRef = useRef(null);
   const [rotY, setRotY] = useState(24);
   const [rotX, setRotX] = useState(-4);
   const dragRef = useRef(null);
@@ -12,9 +12,25 @@ export default function VhsBox3D({ film, showStickers = true }) {
     if (spineCanvasRef.current && film) {
       renderVhsSpineToCanvas(spineCanvasRef.current, film, { showStickers });
     }
-  }, [film, showStickers]);
-
-  const posterUrl = film?.posterPath ? tmdbPosterUrl(film.posterPath, "w342") : film?.poster || null;
+    if (frontCanvasRef.current && film) {
+      renderVhsFrontToCanvas(frontCanvasRef.current, film);
+    }
+  }, [
+    film?.id,
+    film?.title,
+    film?.year,
+    film?.director,
+    film?.rating,
+    film?.pending,
+    film?.posterPath,
+    film?.logoPath,
+    film?.arch,
+    film?.font,
+    film?.scheme,
+    film?.seed,
+    film?.v,
+    showStickers,
+  ]);
 
   const onPointerDown = (e) => {
     dragRef.current = { x: e.clientX, y: e.clientY, startY: rotY, startX: rotX };
@@ -45,19 +61,7 @@ export default function VhsBox3D({ film, showStickers = true }) {
         style={{ transform: `rotateX(${rotX}deg) rotateY(${rotY}deg)` }}
       >
         <div className="vhs-3d-front">
-          {posterUrl ? (
-            <img src={posterUrl} alt={film.title} draggable={false} />
-          ) : (
-            <div className="vhs-3d-fallback">
-              <span>{film.title}</span>
-              <small>{film.year || "VHS"}</small>
-            </div>
-          )}
-          <div className="vhs-3d-front-overlay">
-            <span className="vhs-3d-title">{film.title}</span>
-            <span className="vhs-3d-badge">VHS</span>
-          </div>
-          <div className="vhs-3d-wear" />
+          <canvas ref={frontCanvasRef} style={{ width: "100%", height: "100%", display: "block" }} />
         </div>
         <div className="vhs-3d-spine">
           <canvas ref={spineCanvasRef} />

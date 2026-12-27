@@ -1,13 +1,20 @@
 import React, { useEffect, useMemo, useRef } from "react";
-import { renderVhsSpineToCanvas } from "../engine/vhsArtEngine";
+import { renderVhsSpineToCanvas, spineLogicalWidth, tiltOf } from "../engine/vhsArtEngine";
 
-function VhsSpineItem({ film, showStickers, widthPx, heightPx, onSelect }) {
+function VhsSpineItem({ film, showStickers, zoom, onSelect }) {
   const canvasRef = useRef(null);
+  const wPx = Math.round(spineLogicalWidth(film) * 1.16 * zoom);
+  const hPx = Math.round(300 * 1.16 * zoom);
+  const tilt = tiltOf(film);
 
   useEffect(() => {
-    if (canvasRef.current) {
+    let cancelled = false;
+    if (canvasRef.current && !cancelled) {
       renderVhsSpineToCanvas(canvasRef.current, film, { showStickers });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [
     film.id,
     film.title,
@@ -16,6 +23,7 @@ function VhsSpineItem({ film, showStickers, widthPx, heightPx, onSelect }) {
     film.rating,
     film.pending,
     film.posterPath,
+    film.logoPath,
     film.arch,
     film.font,
     film.scheme,
@@ -28,7 +36,12 @@ function VhsSpineItem({ film, showStickers, widthPx, heightPx, onSelect }) {
     <button
       type="button"
       className="vhs-tape-btn"
-      style={{ width: `${widthPx}px`, height: `${heightPx}px` }}
+      style={{
+        width: `${wPx}px`,
+        height: `${hPx}px`,
+        transform: tilt ? `rotate(${tilt}deg)` : undefined,
+        marginInline: tilt ? `${Math.abs(tilt) * 2}px` : undefined,
+      }}
       onClick={() => onSelect(film)}
       title={`${film.title}${film.year ? ` (${film.year})` : ""}${film.rating > 0 ? ` · ★ ${film.rating.toFixed(1)}` : ""}`}
     >
@@ -49,14 +62,12 @@ export default function ShelfView({
 }) {
   const containerRef = useRef(null);
 
-  const tapeWidth = Math.round(58 * zoom);
-  const tapeHeight = Math.round(296 * zoom);
+  const avgTapeWidth = Math.round(43 * 1.16 * zoom);
 
-  // Compute how many VHS tapes fit nicely on each wooden shelf row
   const perRow = useMemo(() => {
     const avail = Math.max(480, Math.min(window.innerWidth - 110, 1460));
-    return Math.max(6, Math.floor(avail / (tapeWidth + 4)));
-  }, [tapeWidth]);
+    return Math.max(8, Math.floor(avail / (avgTapeWidth + 2)));
+  }, [avgTapeWidth]);
 
   const rows = useMemo(() => {
     if (!films.length) return [];
@@ -126,8 +137,7 @@ export default function ShelfView({
                       key={film.id}
                       film={film}
                       showStickers={showStickers}
-                      widthPx={tapeWidth}
-                      heightPx={tapeHeight}
+                      zoom={zoom}
                       onSelect={onSelectFilm}
                     />
                   ))}

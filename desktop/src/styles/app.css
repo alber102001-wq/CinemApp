@@ -329,7 +329,7 @@ body,
 .tape-row {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: 1px;
   flex-wrap: nowrap;
   overflow-x: auto;
   padding-bottom: 1px;
@@ -614,9 +614,9 @@ body,
 .vhs-3d-front {
   position: absolute;
   inset: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
-  background: #1b1820;
+  background: transparent;
   transform: translateZ(24px);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
 }
