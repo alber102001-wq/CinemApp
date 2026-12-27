@@ -185,19 +185,36 @@ function cleanMarkdown(md) {
     .trim();
 }
 
+function isSafeGithubUrl(url) {
+  if (typeof url !== "string") return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === "github.com";
+  } catch {
+    return false;
+  }
+}
+
 function renderReleases(releases) {
   const listEl = document.getElementById("releases-list");
   if (!listEl) return;
   const visible = releases.filter((r) => !r.draft);
   if (!visible.length) {
-    listEl.innerHTML = `<div class="glass-card loading-card">${t("rel_empty")}</div>`;
+    listEl.textContent = "";
+    const emptyDiv = document.createElement("div");
+    emptyDiv.className = "glass-card loading-card";
+    emptyDiv.textContent = t("rel_empty");
+    listEl.appendChild(emptyDiv);
     return;
   }
 
   // Update Hero & Nav download links to point straight to the latest APK asset
   const latest = visible[0];
-  const latestApk = (latest.assets || []).find((a) => a.name && a.name.toLowerCase().endsWith(".apk"));
-  const downloadUrl = latestApk ? latestApk.browser_download_url : latest.html_url || LATEST_FALLBACK;
+  const latestApk = (latest.assets || []).find(
+    (a) => a.name && a.name.toLowerCase().endsWith(".apk") && isSafeGithubUrl(a.browser_download_url)
+  );
+  const safeLatestPage = isSafeGithubUrl(latest.html_url) ? latest.html_url : LATEST_FALLBACK;
+  const downloadUrl = latestApk ? latestApk.browser_download_url : safeLatestPage;
 
   const navBadge = document.getElementById("nav-version-badge");
   const navDl = document.getElementById("nav-download");
@@ -247,21 +264,21 @@ function renderReleases(releases) {
     const actions = document.createElement("div");
     actions.className = "release-actions";
 
-    if (apk) {
+    if (apk && isSafeGithubUrl(apk.browser_download_url)) {
       const apkBtn = document.createElement("a");
       apkBtn.className = "rel-apk-btn";
       apkBtn.href = apk.browser_download_url;
       apkBtn.target = "_blank";
-      apkBtn.rel = "noopener";
+      apkBtn.rel = "noopener noreferrer";
       apkBtn.textContent = `${t("rel_download_apk")} (${formatSize(apk.size)})`;
       actions.appendChild(apkBtn);
     }
 
     const ghLink = document.createElement("a");
     ghLink.className = "rel-gh-link";
-    ghLink.href = rel.html_url || LATEST_FALLBACK;
+    ghLink.href = isSafeGithubUrl(rel.html_url) ? rel.html_url : LATEST_FALLBACK;
     ghLink.target = "_blank";
-    ghLink.rel = "noopener";
+    ghLink.rel = "noopener noreferrer";
     ghLink.textContent = t("rel_view_notes");
     actions.appendChild(ghLink);
 
@@ -283,7 +300,17 @@ async function loadReleases() {
   } catch {
     const listEl = document.getElementById("releases-list");
     if (listEl) {
-      listEl.innerHTML = `<div class="glass-card loading-card"><a class="rel-apk-btn" href="${LATEST_FALLBACK}" target="_blank" rel="noopener">${t("rel_view_notes")}</a></div>`;
+      listEl.textContent = "";
+      const card = document.createElement("div");
+      card.className = "glass-card loading-card";
+      const link = document.createElement("a");
+      link.className = "rel-apk-btn";
+      link.href = LATEST_FALLBACK;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = t("rel_view_notes");
+      card.appendChild(link);
+      listEl.appendChild(card);
     }
   }
 }

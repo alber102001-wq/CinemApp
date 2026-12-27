@@ -28,6 +28,7 @@ class TmdbClient(private val storage: FilmStorage) {
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(18, TimeUnit.SECONDS)
         .followRedirects(true)
+        .followSslRedirects(false)
         .retryOnConnectionFailure(true)
         .build()
 

@@ -712,8 +712,9 @@ class CinemAppViewModel(
             targetUid = segments[1]
             targetFilmId = segments[2]
         }
-        val uid = targetUid?.trim()?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return
-        val fid = targetFilmId?.trim()?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return
+        val idPattern = Regex("^[a-zA-Z0-9_-]{1,128}$")
+        val uid = targetUid?.trim()?.takeIf { idPattern.matches(it) } ?: return
+        val fid = targetFilmId?.trim()?.takeIf { idPattern.matches(it) } ?: return
 
         if (uid == currentUserId) {
             val ownMatch = _uiState.value.ownFilms.firstOrNull { it.id == fid }
