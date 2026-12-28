@@ -10,7 +10,7 @@ const I18N = {
     nav_releases: "Novedades",
     nav_install: "Instalar",
     nav_download: "Descargar APK",
-    hero_eyebrow: "ANDROID · GRATIS · SIN ANUNCIOS",
+    hero_eyebrow: "ANDROID · WINDOWS · WEB · GRATIS",
     hero_headline: "Tu videoclub VHS personal en el bolsillo.",
     hero_desc:
       "Cada película o serie que ves se convierte en una cinta VHS única sobre una estantería iluminada de madera envejecida. Valora, escribe reseñas, sigue a tus amigos y revive tu año con CinemApp Wrapped.",
@@ -54,7 +54,8 @@ const I18N = {
     rel_loading: "Cargando versiones desde GitHub…",
     rel_empty: "Aún no hay versiones publicadas. Consulta el repositorio de GitHub.",
     rel_latest: "ÚLTIMA VERSIÓN",
-    rel_download_apk: "Descargar APK",
+    rel_download_apk: "Descargar APK (Android)",
+    rel_download_exe: "Descargar Windows (.exe)",
     rel_view_notes: "Ver en GitHub",
     rel_no_notes: "Mejoras de rendimiento, diseño y correcciones generales.",
     ins_tag: "GUÍA RÁPIDA ANDROID",
@@ -78,7 +79,7 @@ const I18N = {
     nav_releases: "Changelog",
     nav_install: "Install",
     nav_download: "Download APK",
-    hero_eyebrow: "ANDROID · FREE · AD-FREE",
+    hero_eyebrow: "ANDROID · WINDOWS · WEB · FREE",
     hero_headline: "Your personal VHS video store in your pocket.",
     hero_desc:
       "Every movie or TV show you watch becomes a unique VHS tape on a warmly lit aged-wood shelf. Rate titles, write reviews, follow friends, and relive your year with CinemApp Wrapped.",
@@ -122,7 +123,8 @@ const I18N = {
     rel_loading: "Loading releases from GitHub…",
     rel_empty: "No releases published yet. Check the GitHub repository.",
     rel_latest: "LATEST",
-    rel_download_apk: "Download APK",
+    rel_download_apk: "Download APK (Android)",
+    rel_download_exe: "Download Windows (.exe)",
     rel_view_notes: "View on GitHub",
     rel_no_notes: "Visual polish, performance improvements, and bug fixes.",
     ins_tag: "ANDROID QUICK GUIDE",
@@ -233,6 +235,7 @@ function renderReleases(releases) {
   listEl.innerHTML = "";
   visible.slice(0, 6).forEach((rel, idx) => {
     const apk = (rel.assets || []).find((a) => a.name && a.name.toLowerCase().endsWith(".apk"));
+    const exe = (rel.assets || []).find((a) => a.name && a.name.toLowerCase().endsWith(".exe"));
     const card = document.createElement("article");
     card.className = "glass-card release-card";
 
@@ -274,6 +277,16 @@ function renderReleases(releases) {
       apkBtn.rel = "noopener noreferrer";
       apkBtn.textContent = `${t("rel_download_apk")} (${formatSize(apk.size)})`;
       actions.appendChild(apkBtn);
+    }
+
+    if (exe && isSafeGithubUrl(exe.browser_download_url)) {
+      const exeBtn = document.createElement("a");
+      exeBtn.className = "rel-apk-btn";
+      exeBtn.href = exe.browser_download_url;
+      exeBtn.target = "_blank";
+      exeBtn.rel = "noopener noreferrer";
+      exeBtn.textContent = `${t("rel_download_exe")} (${formatSize(exe.size)})`;
+      actions.appendChild(exeBtn);
     }
 
     const ghLink = document.createElement("a");
