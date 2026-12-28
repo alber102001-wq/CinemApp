@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Plus, SlidersHorizontal, BarChart3, ZoomIn, ZoomOut, Download, ArrowLeft } from "lucide-react";
-import { logoutUser, signInWithGoogle, subscribeAuth } from "./services/firebase";
+import { logoutUser, redirectResultReady, signInWithGoogle, subscribeAuth } from "./services/firebase";
 import {
   addFilm,
   deleteFilm,
@@ -83,8 +83,9 @@ export default function App() {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  // Auth subscription
+  // Auth subscription (also resolves any pending redirect login)
   useEffect(() => {
+    redirectResultReady.catch(() => {});
     return subscribeAuth((u) => {
       setUser(u || null);
       if (!u) {

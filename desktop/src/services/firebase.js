@@ -2,8 +2,11 @@ import { initializeApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
+  browserLocalPersistence,
+  setPersistence,
   signInWithPopup,
   signInWithRedirect,
+  getRedirectResult,
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
@@ -43,11 +46,23 @@ export const db = dbInstance;
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
+// Ensure session persists across restarts in WebView2 (Windows .exe) and browsers
+const persistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+// Complete any pending redirect sign-in on startup
+export const redirectResultReady = persistenceReady
+  .then(() => getRedirectResult(auth))
+  .catch(() => null);
+
 export async function signInWithGoogle() {
+  await persistenceReady;
   try {
     return await signInWithPopup(auth, googleProvider);
   } catch (err) {
-    if (err?.code === "auth/popup-blocked" && !window.cinemappDesktop?.isElectron) {
+    if (
+      err?.code === "auth/popup-blocked" ||
+      err?.code === "auth/operation-not-supported-in-this-environment"
+    ) {
       await signInWithRedirect(auth, googleProvider);
       return null;
     }
