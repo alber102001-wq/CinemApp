@@ -8,24 +8,30 @@
 
 # 📼 CinemApp
 
-### Tu videoteca VHS personal en la nube para Android
+### Tu videoteca VHS personal en la nube para Android, Web y Escritorio
 
-[![Descargar APK](https://img.shields.io/badge/Descargar_APK-Última_Versión-E5372A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/alber102001-wq/CinemApp/releases/latest)
-[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B_(API_24)-34C759?style=for-the-badge&logo=android&logoColor=white)](https://github.com/alber102001-wq/CinemApp/releases/latest)
-[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#tecnologías)
-[![Firebase](https://img.shields.io/badge/Firebase-Auth_%26_Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](#tecnologías)
+[![Web Oficial](https://img.shields.io/badge/🌐_Web_Oficial-Visitar-0A84FF?style=for-the-badge)](https://alber102001-wq.github.io/CinemApp/)
+[![Abrir App Web](https://img.shields.io/badge/💻_Abrir_en_Ordenador-App_Web_/_PWA-FF9F0A?style=for-the-badge)](https://alber102001-wq.github.io/CinemApp/app/)
+[![Descargar APK](https://img.shields.io/badge/Descargar_APK-Android-E5372A?style=for-the-badge&logo=android&logoColor=white)](https://github.com/alber102001-wq/CinemApp/releases/latest)
+[![Rust Tauri](https://img.shields.io/badge/Escritorio-Rust_%2F_Tauri-DEA584?style=for-the-badge&logo=rust&logoColor=black)](https://github.com/alber102001-wq/CinemApp/releases/latest)
 
 <p align="center">
-  Cataloga tus <b>películas y series</b> en una estantería de madera realista con lomos VHS únicos, puntúalas, escribe tus reseñas, comparte tarjetas visuales en redes y visita las videotecas de tus amigos.
+  Cataloga tus <b>películas y series</b> en una estantería de madera realista con lomos VHS únicos, puntúalas, escribe tus reseñas, revive tu año con <b>CinemApp Wrapped</b>, comparte tarjetas visuales en redes y visita las videotecas de tus amigos.
 </p>
 
-[⬇️ Descargar APK](#-descargar-e-instalar-el-apk) · [✨ Funciones](#-qué-puedes-hacer-con-cinemapp) · [👥 Modo Social](#-perfiles-y-amigos) · [🐛 Reportar un fallo](https://github.com/alber102001-wq/CinemApp/issues)
+[🌐 Web oficial](https://alber102001-wq.github.io/CinemApp/) · [💻 Abrir en PC / Web](https://alber102001-wq.github.io/CinemApp/app/) · [⬇️ Descargar APK / .exe](#-descargar-e-instalar) · [✨ Funciones](#-qué-puedes-hacer-con-cinemapp) · [🐛 Reportar fallo](https://github.com/alber102001-wq/CinemApp/issues)
 
 </div>
 
 ---
 
-## ⬇️ Descargar e instalar el APK
+## ⬇️ Descargar e instalar
+
+### 💻 Ordenador (Web instalable / Windows `.exe` en Rust)
+- **Al instante en el navegador (Windows, Mac, Linux e iOS)**: entra en 👉 **[alber102001-wq.github.io/CinemApp/app/](https://alber102001-wq.github.io/CinemApp/app/)** y pulsa **Instalar app** (en Chrome/Edge) para tenerla con icono propio en tu escritorio.
+- **Instalador nativo Windows (`.exe` en Rust / Tauri)**: descárgalo desde **[Releases](https://github.com/alber102001-wq/CinemApp/releases/latest)** *(sección Assets)*.
+
+### 📱 Android (`.apk`)
 
 > **¿Quieres probar la app directamente en tu Android sin compilar nada?**
 
@@ -72,7 +78,8 @@
 ## 🛠️ Tecnologías
 
 - **Android nativo**: Kotlin + Jetpack Compose + Material 3
-- **Gráficos 2D/3D**: Motor procedural propio (`Canvas` / `Bitmap`) para madera, lomos VHS, pegatinas y tarjetas `1080×1920`
+- **Escritorio & Web (PWA)**: Rust (Tauri v2) + React + Vite + HTML5 Canvas (motor VHS 1:1)
+- **Gráficos 2D/3D**: Motor procedural propio para madera, lomos VHS, pegatinas, Wrapped y tarjetas `1080×1920`
 - **Backend y Nube**: Firebase Authentication, Cloud Firestore y Cloudflare Workers (proxy TMDB)
 
 ---
