@@ -1201,7 +1201,29 @@ async function computeStyle(f, loadLogo = true) {
   return { rVals, r, img, logo, fontSpec, fontIdx: fi, avg, acc, lum, sch, baseRgb, titleRgb, dk, eff, track: ar.track, ak };
 }
 
-/* ---------- Public Spine & Front Renderers ---------- */
+/* ---------- Public Spine & Front Renderers (with instant memory cache) ---------- */
+
+const spineCanvasCache = new Map();
+const MAX_SPINE_CACHE = 400;
+
+function spineCacheKey(f, showStickers) {
+  return [
+    f.id,
+    f.title,
+    f.year || "",
+    f.director || "",
+    f.rating || 0,
+    f.pending ? 1 : 0,
+    f.posterPath || "",
+    f.logoPath || "",
+    f.arch || "",
+    f.font ?? "",
+    f.scheme ?? "",
+    f.seed ?? "",
+    f.v || 0,
+    showStickers ? 1 : 0,
+  ].join("|");
+}
 
 async function ensureFontsLoaded(fontSpec) {
   if (!document.fonts || !document.fonts.load) return;
@@ -1221,9 +1243,27 @@ export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
   const S = 3;
   const W = spineLogicalWidth(f);
   const H = 300;
-  canvas.width = Math.round(W * S);
-  canvas.height = Math.round(H * S);
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const targetW = Math.round(W * S);
+  const targetH = Math.round(H * S);
+
+  const cacheKey = spineCacheKey(f, showStickers);
+  const cached = spineCanvasCache.get(cacheKey);
+  if (cached) {
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    const dstCtx = canvas.getContext("2d");
+    dstCtx.setTransform(1, 0, 0, 1, 0, 0);
+    dstCtx.clearRect(0, 0, targetW, targetH);
+    dstCtx.drawImage(cached, 0, 0);
+    return;
+  }
+
+  const off = document.createElement("canvas");
+  off.width = targetW;
+  off.height = targetH;
+  const ctx = off.getContext("2d", { willReadFrequently: true });
   ctx.setTransform(S, 0, 0, S, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
@@ -1243,8 +1283,8 @@ export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
     const zones = [[0, 300], [0, 210], [90, 300], [30, 270]];
     const [ya, yb] = zones[Math.floor(rVals[5] * 4) % 4];
     const layer = document.createElement("canvas");
-    layer.width = canvas.width;
-    layer.height = canvas.height;
+    layer.width = targetW;
+    layer.height = targetH;
     const lx = layer.getContext("2d");
     lx.setTransform(S, 0, 0, S, 0, 0);
     cropDraw(lx, img, 0, ya, W, yb - ya, fx, fy, 1 + rVals[6] * 0.9);
@@ -1268,8 +1308,8 @@ export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
   const len = zoneBot - zoneTop;
   const thick = W - 8;
   const titleLayer = document.createElement("canvas");
-  titleLayer.width = canvas.width;
-  titleLayer.height = canvas.height;
+  titleLayer.width = targetW;
+  titleLayer.height = targetH;
   const tx = titleLayer.getContext("2d");
   tx.setTransform(S, 0, 0, S, 0, 0);
 
@@ -1459,7 +1499,22 @@ export async function renderVhsSpineToCanvas(canvas, f, options = {}) {
   drawUniqueVideoclubProps(ctx, f, st, W, H, r, rVals, conditionLevel, true, showStickers);
 
   const hasThumbNotch = rVals[29] < 0.82;
-  finalizePhysicalSlipcaseCanvas(canvas, S, wearSeed, conditionLevel, true, hasThumbNotch);
+  finalizePhysicalSlipcaseCanvas(off, S, wearSeed, conditionLevel, true, hasThumbNotch);
+
+  if (spineCanvasCache.size >= MAX_SPINE_CACHE) {
+    const firstKey = spineCanvasCache.keys().next().value;
+    if (firstKey !== undefined) spineCanvasCache.delete(firstKey);
+  }
+  spineCanvasCache.set(cacheKey, off);
+
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const dstCtx = canvas.getContext("2d");
+  dstCtx.setTransform(1, 0, 0, 1, 0, 0);
+  dstCtx.clearRect(0, 0, targetW, targetH);
+  dstCtx.drawImage(off, 0, 0);
 }
 
 export async function renderVhsFrontToCanvas(canvas, f) {
