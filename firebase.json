@@ -5,6 +5,10 @@
       "rules": "firestore.rules"
     }
   ],
+  "hosting": {
+    "public": "docs/app",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"]
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",

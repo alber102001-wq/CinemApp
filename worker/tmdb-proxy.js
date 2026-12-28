@@ -9,6 +9,7 @@ const WEB_APP_BASE = "https://alber102001-wq.github.io/CinemApp/app/";
 
 const ALLOWED_ORIGINS = [
   "https://alber102001-wq.github.io",
+  "https://gen-lang-client-0838605339.web.app",
   "http://tauri.localhost",
   "https://tauri.localhost",
   "tauri://localhost",
