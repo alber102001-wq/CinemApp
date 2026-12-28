@@ -4,7 +4,7 @@
 
 <br />
 
-<img src="web/icon-512.png" alt="CinemApp Icon" width="96" />
+<img src="docs/app/icon-512.png" alt="CinemApp Icon" width="96" />
 
 # 📼 CinemApp
 
