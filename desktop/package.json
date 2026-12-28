@@ -1,6 +1,6 @@
 {
   "name": "cinemapp-desktop",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "CinemApp — Tu videoclub VHS personal en Rust (Tauri) y Web PWA",
   "author": "Alberto Pérez Agúndez",
   "type": "module",

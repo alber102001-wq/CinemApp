@@ -25,6 +25,12 @@ import FiltersModal from "./components/FiltersModal";
 import StatsWrappedModal from "./components/StatsWrappedModal";
 import ProfileModal from "./components/ProfileModal";
 import ShareCardModal from "./components/ShareCardModal";
+import { TrophyDetailModal, TrophyShowcaseModal } from "./components/TrophyModals";
+import {
+  evaluateTrophies,
+  loadTrophyPlacements,
+  saveTrophyPlacements,
+} from "./model/trophyCatalog";
 
 export default function App() {
   const [user, setUser] = useState(undefined);
@@ -52,8 +58,10 @@ export default function App() {
     () => localStorage.getItem("cinemapp-stickers") !== "false"
   );
 
-  const [activeModal, setActiveModal] = useState(null); // null | 'add' | 'filters' | 'stats' | 'profile'
+  const [activeModal, setActiveModal] = useState(null); // null | 'add' | 'filters' | 'stats' | 'profile' | 'trophies'
   const [selectedFilm, setSelectedFilm] = useState(null);
+  const [selectedTrophyId, setSelectedTrophyId] = useState(null);
+  const [trophyPlacements, setTrophyPlacements] = useState(() => loadTrophyPlacements());
   const [shareFilm, setShareFilm] = useState(null);
   const [toast, setToast] = useState("");
   const [deferredInstall, setDeferredInstall] = useState(null);
@@ -155,6 +163,7 @@ export default function App() {
       if (e.key === "Escape") {
         setShareFilm(null);
         setSelectedFilm(null);
+        setSelectedTrophyId(null);
         setActiveModal(null);
       } else if (e.key === "/" && !activeModal && !selectedFilm && document.activeElement.tagName !== "INPUT") {
         e.preventDefault();
@@ -233,6 +242,42 @@ export default function App() {
 
   const hasFilters = Boolean(searchQuery.trim() || yearFilter !== "all" || genreFilter != null || pendingOnly);
   const tabCount = activeFilms.filter((f) => f.type === tab).length;
+
+  const trophies = useMemo(() => evaluateTrophies(activeFilms), [activeFilms]);
+
+  const activeTrophies = useMemo(() => {
+    return trophies
+      .filter((t) => t.unlocked)
+      .map((progress) => {
+        const pl = visitingProfile
+          ? { visible: true, slotIndex: -1 }
+          : trophyPlacements[progress.spec.id] || { visible: true, slotIndex: -1 };
+        return { progress, visible: pl.visible !== false, slotIndex: pl.slotIndex ?? -1 };
+      })
+      .filter((x) => x.visible);
+  }, [trophies, trophyPlacements, visitingProfile]);
+
+  const updateTrophyPlacement = (trophyId, updater) => {
+    setTrophyPlacements((prev) => {
+      const cur = prev[trophyId] || { visible: true, slotIndex: -1 };
+      const next = { ...prev, [trophyId]: updater(cur) };
+      saveTrophyPlacements(next);
+      return next;
+    });
+  };
+
+  const moveTrophyBy = (trophyId, delta) => {
+    const total = filteredFilms.length + activeTrophies.length;
+    const curPl = trophyPlacements[trophyId] || { visible: true, slotIndex: -1 };
+    const idxInActive = activeTrophies.findIndex((x) => x.progress.spec.id === trophyId);
+    const autoBase =
+      idxInActive >= 0 && filteredFilms.length > 0
+        ? Math.floor(((idxInActive + 1) * filteredFilms.length) / (activeTrophies.length + 1)) + idxInActive
+        : 0;
+    const base = typeof curPl.slotIndex === "number" && curPl.slotIndex >= 0 ? curPl.slotIndex : autoBase;
+    const nextSlot = Math.max(0, Math.min(total, base + delta));
+    updateTrophyPlacement(trophyId, (c) => ({ ...c, visible: true, slotIndex: nextSlot }));
+  };
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify({ stamp: Date.now(), films: ownFilms }, null, 2)], {
@@ -366,12 +411,14 @@ export default function App() {
       {/* Main Videoclub Shelf */}
       <ShelfView
         films={filteredFilms}
+        activeTrophies={activeTrophies}
         tab={tab}
         zoom={zoom}
         showStickers={showStickers}
         strings={strings}
         hasFilters={hasFilters}
         onSelectFilm={(f) => setSelectedFilm(f)}
+        onSelectTrophy={(id) => setSelectedTrophyId(id)}
         onWheelZoom={(delta) => setZoom((z) => Math.max(0.7, Math.min(1.6, +(z + delta).toFixed(2))))}
       />
 
@@ -507,11 +554,13 @@ export default function App() {
           profile={ownProfile}
           following={following}
           requests={requests}
+          trophies={trophies}
           langCode={langCode}
           setLangCode={setLangCode}
           showStickers={showStickers}
           setShowStickers={setShowStickers}
           strings={strings}
+          onOpenTrophies={() => setActiveModal("trophies")}
           onVisitFriend={(uid) => handleVisitFriend(uid)}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}
@@ -521,6 +570,34 @@ export default function App() {
           }}
           onToast={showToast}
           onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "trophies" && (
+        <TrophyShowcaseModal
+          trophies={trophies}
+          placements={trophyPlacements}
+          readOnly={Boolean(visitingProfile)}
+          onToggleVisible={(id, vis) =>
+            updateTrophyPlacement(id, (c) => ({ ...c, visible: vis }))
+          }
+          onOpenDetail={(id) => {
+            setActiveModal(null);
+            setSelectedTrophyId(id);
+          }}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {selectedTrophyId && (
+        <TrophyDetailModal
+          trophy={trophies.find((t) => t.spec.id === selectedTrophyId)}
+          placement={trophyPlacements[selectedTrophyId]}
+          readOnly={Boolean(visitingProfile)}
+          onMove={(delta) => moveTrophyBy(selectedTrophyId, delta)}
+          onReset={() => updateTrophyPlacement(selectedTrophyId, (c) => ({ ...c, visible: true, slotIndex: -1 }))}
+          onToggleVisible={(vis) => updateTrophyPlacement(selectedTrophyId, (c) => ({ ...c, visible: vis }))}
+          onClose={() => setSelectedTrophyId(null)}
         />
       )}
 

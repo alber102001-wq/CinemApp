@@ -335,6 +335,12 @@ fun ProfileOverlay(
                         }
                     }
                     GlassDivider()
+                    GlassListRow(onClick = { viewModel.openTrophies() }) {
+                        val unlockedCount = state.trophies.count { it.unlocked }
+                        Text("🏆 Vitrina de Logros ($unlockedCount/${state.trophies.size})", fontSize = 15.sp, color = CinemaAmber, fontWeight = FontWeight.SemiBold)
+                        Text("›", fontSize = 18.sp, color = CinemaTextSecondary)
+                    }
+                    GlassDivider()
                     GlassListRow(onClick = { editOpen = !editOpen }) {
                         Text(s.editProfilePrivacy, fontSize = 15.sp, color = CinemaAccent)
                         Text(if (editOpen) "⌄" else "›", fontSize = 18.sp, color = CinemaTextSecondary)

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import com.example.BuildConfig
 import com.example.model.Film
 import com.example.model.SortOrder
+import com.example.model.TrophyPlacement
 import com.example.model.VhsCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -57,6 +58,38 @@ class FilmStorage(context: Context) {
     var appLanguageCode: String
         get() = prefs.getString("vc-lang", "auto") ?: "auto"
         set(value) = prefs.edit().putString("vc-lang", value).apply()
+
+    fun loadTrophyPlacements(): Map<String, TrophyPlacement> {
+        val raw = prefs.getString("vc-trophies", null) ?: return emptyMap()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val map = linkedMapOf<String, TrophyPlacement>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+                map[id] = TrophyPlacement(
+                    trophyId = id,
+                    visible = o.optBoolean("visible", true),
+                    slotIndex = o.optInt("slot", -1),
+                )
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveTrophyPlacements(placements: Map<String, TrophyPlacement>) {
+        val arr = JSONArray()
+        placements.values.forEach { p ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.trophyId)
+                    put("visible", p.visible)
+                    put("slot", p.slotIndex)
+                }
+            )
+        }
+        prefs.edit().putString("vc-trophies", arr.toString()).apply()
+    }
 
     val tmdbProxyUrl: String
         get() = BuildConfig.TMDB_PROXY_URL.trim().trimEnd('/')

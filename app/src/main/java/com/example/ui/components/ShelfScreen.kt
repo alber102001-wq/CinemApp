@@ -93,6 +93,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -106,7 +107,9 @@ import androidx.compose.ui.unit.sp
 import com.example.art.WoodTextures
 import com.example.art.drawFiveStarSpineSticker
 import com.example.model.Film
+import com.example.model.ShelfItem
 import com.example.model.SortOrder
+import com.example.model.TrophyProgress
 import com.example.model.VhsCatalog
 import com.example.ui.CinemAppUiState
 import com.example.ui.CinemAppViewModel
@@ -360,6 +363,13 @@ fun ShelfScreen(
                                         menuOpen = false
                                     } else {
                                         viewModel.openFilmDetail(film.id)
+                                    }
+                                },
+                                onTrophyTap = { trophyId ->
+                                    if (menuOpen) {
+                                        menuOpen = false
+                                    } else {
+                                        viewModel.openTrophyDetail(trophyId)
                                     }
                                 },
                                 onRowDoubleTap = { rowIdx ->
@@ -1030,6 +1040,7 @@ private fun WoodenCabinet(
     viewModel: CinemAppViewModel,
     isEmptyMessage: String?,
     onTapeTap: (Film) -> Unit,
+    onTrophyTap: (String) -> Unit,
     onRowDoubleTap: (Int) -> Unit,
 ) {
     val wkImg = remember(wood) { wood?.wk?.takeIf { !it.isRecycled }?.asImageBitmap() }
@@ -1133,36 +1144,50 @@ private fun WoodenCabinet(
                             ),
                     )
 
-                    // Tapes row sitting on the shelf plank (bottom = 27dp) — uniform brightness across every row & position
+                    // Tapes & miniature trophies row sitting on the shelf plank (bottom = 27dp)
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 8.dp, bottom = 27.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        for (film in shelfRow.films) {
-                            val sw = VhsCatalog.spineWidth(film).toFloat()
-                            val tl = VhsCatalog.tiltOf(film)
-                            val leftMargin = if (tl != null && tl.angleDeg < 0f) tl.extraWidth else 0f
-                            val rightMargin = 1.6f + (if (tl != null && tl.angleDeg > 0f) tl.extraWidth else 0f)
+                        for (item in shelfRow.items) {
+                            when (item) {
+                                is ShelfItem.Tape -> {
+                                    val film = item.film
+                                    val sw = VhsCatalog.spineWidth(film).toFloat()
+                                    val tl = VhsCatalog.tiltOf(film)
+                                    val leftMargin = if (tl != null && tl.angleDeg < 0f) tl.extraWidth else 0f
+                                    val rightMargin = 1.6f + (if (tl != null && tl.angleDeg > 0f) tl.extraWidth else 0f)
 
-                            val matches = if (hasSearch) viewModel.matchesSearch(film, searchQuery) else true
-                            val dimAlpha = if (matches) 1f else 0.16f
+                                    val matches = if (hasSearch) viewModel.matchesSearch(film, searchQuery) else true
+                                    val dimAlpha = if (matches) 1f else 0.16f
 
-                            key(film.id) {
-                                VhsTapeItem(
-                                    film = film,
-                                    spineWidthUnits = sw,
-                                    leftMarginUnits = leftMargin,
-                                    rightMarginUnits = rightMargin,
-                                    tiltAngle = tl?.angleDeg ?: 0f,
-                                    dimAlpha = dimAlpha,
-                                    localExposure = 1.04f,
-                                    showFiveStar = showFiveStar,
-                                    spineVersion = spineVersion,
-                                    viewModel = viewModel,
-                                    onClick = { onTapeTap(film) },
-                                )
+                                    key(film.id) {
+                                        VhsTapeItem(
+                                            film = film,
+                                            spineWidthUnits = sw,
+                                            leftMarginUnits = leftMargin,
+                                            rightMarginUnits = rightMargin,
+                                            tiltAngle = tl?.angleDeg ?: 0f,
+                                            dimAlpha = dimAlpha,
+                                            localExposure = 1.04f,
+                                            showFiveStar = showFiveStar,
+                                            spineVersion = spineVersion,
+                                            viewModel = viewModel,
+                                            onClick = { onTapeTap(film) },
+                                        )
+                                    }
+                                }
+                                is ShelfItem.Trophy -> {
+                                    key("trophy_${item.progress.spec.id}") {
+                                        ShelfTrophyItem(
+                                            progress = item.progress,
+                                            dimAlpha = if (hasSearch) 0.35f else 1f,
+                                            onClick = { onTrophyTap(item.progress.spec.id) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1891,5 +1916,53 @@ private fun MenuItemRow(
                 fontWeight = FontWeight.Medium,
             )
         }
+    }
+}
+
+@Composable
+private fun ShelfTrophyItem(
+    progress: TrophyProgress,
+    dimAlpha: Float,
+    onClick: () -> Unit,
+) {
+    val spec = progress.spec
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 5.dp)
+            .width(spec.widthUnits.dp)
+            .height(spec.heightUnits.dp)
+            .alpha(dimAlpha)
+            .liquidPress(interaction, pressedScale = 0.94f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        // Soft realistic contact shadow grounded right on the aged wood plank
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(0.86f)
+                .height(8.dp),
+        ) {
+            drawOval(
+                brush = Brush.radialGradient(
+                    0f to Color(0xBF000000),
+                    0.65f to Color(0x66000000),
+                    1f to Color.Transparent,
+                ),
+            )
+        }
+        Image(
+            painter = painterResource(spec.drawableRes),
+            contentDescription = spec.title,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = 2.dp),
+        )
     }
 }

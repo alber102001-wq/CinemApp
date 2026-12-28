@@ -28,8 +28,12 @@ import com.example.data.TmdbClient
 import com.example.model.Film
 import com.example.model.FriendEntry
 import com.example.model.FriendRequest
+import com.example.model.ShelfItem
 import com.example.model.SortOrder
 import com.example.model.TmdbDetailsResult
+import com.example.model.TrophyCatalog
+import com.example.model.TrophyPlacement
+import com.example.model.TrophyProgress
 import com.example.model.UserProfile
 import com.example.model.VhsCatalog
 import com.example.ui.i18n.AppLanguage
@@ -56,8 +60,10 @@ import java.util.Locale
 
 data class ShelfRow(
     val label: String,
-    val films: List<Film>,
-)
+    val items: List<ShelfItem>,
+) {
+    val films: List<Film> get() = items.mapNotNull { (it as? ShelfItem.Tape)?.film }
+}
 
 sealed interface ActiveOverlay {
     data object None : ActiveOverlay
@@ -65,6 +71,8 @@ sealed interface ActiveOverlay {
     data object AddFilm : ActiveOverlay
     data object Settings : ActiveOverlay
     data object Profile : ActiveOverlay
+    data object Trophies : ActiveOverlay
+    data class TrophyDetail(val trophyId: String) : ActiveOverlay
     data class YearStats(val selectedYear: String) : ActiveOverlay
     data class Wrapped(val yearLabel: String) : ActiveOverlay
 }
@@ -109,6 +117,8 @@ data class CinemAppUiState(
     val appLanguage: AppLanguage = AppLanguage.AUTO,
     val availableUpdate: AppUpdateInfo? = null,
     val updateDownloadProgress: Float? = null,
+    val trophies: List<TrophyProgress> = emptyList(),
+    val trophyPlacements: Map<String, TrophyPlacement> = emptyMap(),
 ) {
     val isVisiting: Boolean get() = visitingProfile != null
 }
@@ -150,6 +160,7 @@ class CinemAppViewModel(
             isTmdbConfigured = storage.tmdbKey.isNotBlank(),
             authorName = initialAuthor,
             appLanguage = AppLanguage.fromCode(storage.appLanguageCode),
+            trophyPlacements = storage.loadTrophyPlacements(),
         )
     )
     val uiState: StateFlow<CinemAppUiState> = _uiState.asStateFlow()
@@ -405,7 +416,25 @@ class CinemAppViewModel(
         }
 
         val sortedList = filtered.sortedWith(comparator)
-        val rows = buildShelfRows(sortedList, st.tab, st.sortOrder, yf, st.pendingOnly, gf, st.appLanguage)
+        val evaluatedTrophies = TrophyCatalog.evaluateAll(st.allFilms)
+        val activeTrophies = if (st.isVisiting) {
+            evaluatedTrophies.filter { it.unlocked }.map { it to TrophyPlacement(it.spec.id, visible = true, slotIndex = -1) }
+        } else {
+            evaluatedTrophies.filter { it.unlocked }.map { prog ->
+                val pl = st.trophyPlacements[prog.spec.id] ?: TrophyPlacement(prog.spec.id, visible = true, slotIndex = -1)
+                prog to pl
+            }.filter { it.second.visible }
+        }
+        val rows = buildShelfRows(
+            films = sortedList,
+            placedTrophies = activeTrophies,
+            tab = st.tab,
+            sort = st.sortOrder,
+            yf = yf,
+            pendingOnly = st.pendingOnly,
+            gf = gf,
+            appLanguage = st.appLanguage,
+        )
 
         val s = stringsFor(st.appLanguage)
         val count = sortedList.size
@@ -440,11 +469,47 @@ class CinemAppViewModel(
             visibleCount = count,
             counterLabel = counterText,
             isFilterActive = filterOn,
+            trophies = evaluatedTrophies,
         )
+    }
+
+    private fun mergeFilmsAndTrophies(
+        films: List<Film>,
+        placedTrophies: List<Pair<TrophyProgress, TrophyPlacement>>,
+    ): List<ShelfItem> {
+        val result = films.map { ShelfItem.Tape(it) as ShelfItem }.toMutableList()
+        if (placedTrophies.isEmpty()) return result
+
+        val explicit = placedTrophies.filter { it.second.slotIndex >= 0 }.sortedBy { it.second.slotIndex }
+        val auto = placedTrophies.filter { it.second.slotIndex < 0 }
+
+        if (auto.isNotEmpty()) {
+            val baseCount = result.size
+            auto.forEachIndexed { idx, (prog, _) ->
+                val targetIdx = if (baseCount == 0) {
+                    result.size
+                } else {
+                    val step = (baseCount.toFloat() / (auto.size + 1f))
+                    val rawPos = ((idx + 1) * step).toInt().coerceIn(0, result.size)
+                    (rawPos + idx).coerceIn(0, result.size)
+                }
+                result.add(targetIdx, ShelfItem.Trophy(prog, targetIdx))
+            }
+        }
+
+        for ((prog, pl) in explicit) {
+            val clamped = pl.slotIndex.coerceIn(0, result.size)
+            result.add(clamped, ShelfItem.Trophy(prog, clamped))
+        }
+
+        return result.mapIndexed { idx, item ->
+            if (item is ShelfItem.Trophy) item.copy(linearIndex = idx) else item
+        }
     }
 
     private fun buildShelfRows(
         films: List<Film>,
+        placedTrophies: List<Pair<TrophyProgress, TrophyPlacement>>,
         tab: String,
         sort: SortOrder,
         yf: String,
@@ -471,7 +536,7 @@ class CinemAppViewModel(
             val sectionNames = grouped.keys.sortedWith(compareBy<String> { it == "SIN GÉNERO" }.thenBy { it })
             for (sec in sectionNames) {
                 val secFilms = grouped[sec] ?: continue
-                var rw = mutableListOf<Film>()
+                var rw = mutableListOf<ShelfItem>()
                 var sum = 0f
                 var subIndex = 1
                 for (f in secFilms) {
@@ -484,7 +549,7 @@ class CinemAppViewModel(
                         sum = 0f
                         subIndex++
                     }
-                    rw.add(f)
+                    rw.add(ShelfItem.Tape(f))
                     sum += w
                 }
                 if (rw.isNotEmpty()) {
@@ -492,19 +557,29 @@ class CinemAppViewModel(
                     rows.add(ShelfRow(lbl, rw))
                 }
             }
+            if (placedTrophies.isNotEmpty()) {
+                val trophyItems = placedTrophies.mapIndexed { idx, (prog, _) -> ShelfItem.Trophy(prog, idx) }
+                rows.add(ShelfRow("TROFEOS", trophyItems))
+            }
         } else {
-            var rw = mutableListOf<Film>()
+            val merged = mergeFilmsAndTrophies(films, placedTrophies)
+            var rw = mutableListOf<ShelfItem>()
             var sum = 0f
-            for (f in films) {
-                val tl = VhsCatalog.tiltOf(f)
-                val w = VhsCatalog.spineWidth(f) + 1.6f + (tl?.extraWidth ?: 0f)
+            for (item in merged) {
+                val w = when (item) {
+                    is ShelfItem.Tape -> {
+                        val tl = VhsCatalog.tiltOf(item.film)
+                        VhsCatalog.spineWidth(item.film) + 1.6f + (tl?.extraWidth ?: 0f)
+                    }
+                    is ShelfItem.Trophy -> item.progress.spec.widthUnits + 10f
+                }
                 if (sum + w > 636f && rw.isNotEmpty()) {
                     val idx = rows.size + 1
                     rows.add(ShelfRow("$baseTitle$yearSuffix · ${idx.toString().padStart(2, '0')}", rw))
                     rw = mutableListOf()
                     sum = 0f
                 }
-                rw.add(f)
+                rw.add(item)
                 sum += w
             }
             if (rw.isNotEmpty()) {
@@ -518,6 +593,51 @@ class CinemAppViewModel(
             rows.add(ShelfRow("$baseTitle$yearSuffix · ${idx.toString().padStart(2, '0')}", emptyList()))
         }
         return rows
+    }
+
+    /* ---------- Trophies & Achievements ---------- */
+
+    fun openTrophies() {
+        _uiState.update { it.copy(activeOverlay = ActiveOverlay.Trophies) }
+    }
+
+    fun openTrophyDetail(trophyId: String) {
+        _uiState.update { it.copy(activeOverlay = ActiveOverlay.TrophyDetail(trophyId)) }
+    }
+
+    fun setTrophyVisible(trophyId: String, visible: Boolean) {
+        if (_uiState.value.isVisiting) return
+        _uiState.update { st ->
+            val cur = st.trophyPlacements[trophyId] ?: TrophyPlacement(trophyId)
+            val updated = st.trophyPlacements + (trophyId to cur.copy(visible = visible))
+            storage.saveTrophyPlacements(updated)
+            recomputeShelf(st.copy(trophyPlacements = updated))
+        }
+    }
+
+    fun moveTrophyBy(trophyId: String, delta: Int) {
+        if (_uiState.value.isVisiting) return
+        _uiState.update { st ->
+            val allItems = st.shelfRows.flatMap { it.items }
+            val currentIdx = allItems.indexOfFirst { it is ShelfItem.Trophy && it.progress.spec.id == trophyId }
+            val baseIdx = if (currentIdx >= 0) currentIdx else 0
+            val maxSlot = allItems.size.coerceAtLeast(1)
+            val nextSlot = (baseIdx + delta).coerceIn(0, maxSlot)
+            val cur = st.trophyPlacements[trophyId] ?: TrophyPlacement(trophyId, visible = true)
+            val updated = st.trophyPlacements + (trophyId to cur.copy(visible = true, slotIndex = nextSlot))
+            storage.saveTrophyPlacements(updated)
+            recomputeShelf(st.copy(trophyPlacements = updated))
+        }
+    }
+
+    fun resetTrophyPosition(trophyId: String) {
+        if (_uiState.value.isVisiting) return
+        _uiState.update { st ->
+            val cur = st.trophyPlacements[trophyId] ?: TrophyPlacement(trophyId, visible = true)
+            val updated = st.trophyPlacements + (trophyId to cur.copy(visible = true, slotIndex = -1))
+            storage.saveTrophyPlacements(updated)
+            recomputeShelf(st.copy(trophyPlacements = updated))
+        }
     }
 
     /* ---------- Filters, Sort & Search ---------- */

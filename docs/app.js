@@ -31,9 +31,9 @@ const I18N = {
     f3_title: "Perfiles sociales y amigos",
     f3_desc:
       "Crea tu @alias, elige si tu videoteca es pública o privada, busca amigos y visita sus estanterías para comparar notas y descubrir nuevas películas.",
-    f4_title: "Reseñas listas para Stories",
+    f4_title: "Trofeos y Vitrina de Logros",
     f4_desc:
-      "Genera tarjetas verticales en alta resolución con tu @alias y enlace inteligente directo a tu reseña dentro de la app.",
+      "Desbloquea 15 miniaturas realistas (Óscar, Snitch Dorada, Anillo Único, Guantelete del Infinito, DeLorean…) que se colocan entre tus VHS en la estantería.",
     f5_title: "Estética Videoclub + Liquid Glass",
     f5_desc:
       "Estantería de madera envejecida con lámparas colgantes, letrero de neón realista y menús flotantes de cristal inspirados en iOS.",
@@ -100,9 +100,9 @@ const I18N = {
     f3_title: "Social profiles & friends",
     f3_desc:
       "Pick your @handle, choose public or private visibility, search friends, and browse their VHS shelves to compare ratings and reviews.",
-    f4_title: "Story-ready review cards",
+    f4_title: "Shelf Trophies & Achievements",
     f4_desc:
-      "Export crisp 9:16 vertical review cards signed with your @handle and a smart deep link straight to your review.",
+      "Unlock 15 photorealistic miniature trophies (Oscar, Golden Snitch, One Ring, Infinity Gauntlet, DeLorean…) displayed right between your VHS tapes.",
     f5_title: "Videoclub Aesthetics + Liquid Glass",
     f5_desc:
       "Aged solid-wood shelves under hanging pendant lamps, realistic neon signage, and tactile floating glass controls.",

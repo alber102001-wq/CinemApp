@@ -68,11 +68,13 @@ export default function ProfileModal({
   profile,
   following,
   requests,
+  trophies = [],
   langCode,
   setLangCode,
   showStickers,
   setShowStickers,
   strings,
+  onOpenTrophies,
   onVisitFriend,
   onExportJson,
   onImportJson,
@@ -189,22 +191,33 @@ export default function ProfileModal({
                 </div>
               </div>
               {profile?.bio && <p className="profile-bio">{profile.bio}</p>}
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setEditDraft({
-                    handle: profile?.handle || "",
-                    displayName: profile?.displayName || "",
-                    bio: profile?.bio || "",
-                    isPublic: profile?.isPublic !== false,
-                    photoBase64: profile?.photoBase64 || "",
-                  });
-                  setEditing((v) => !v);
-                }}
-              >
-                {strings.editProfile} →
-              </button>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ color: "#ffd60a", marginTop: 0 }}
+                  onClick={onOpenTrophies}
+                >
+                  🏆 Vitrina de Logros ({trophies.filter((t) => t.unlocked).length}/{trophies.length}) →
+                </button>
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ marginTop: 0 }}
+                  onClick={() => {
+                    setEditDraft({
+                      handle: profile?.handle || "",
+                      displayName: profile?.displayName || "",
+                      bio: profile?.bio || "",
+                      isPublic: profile?.isPublic !== false,
+                      photoBase64: profile?.photoBase64 || "",
+                    });
+                    setEditing((v) => !v);
+                  }}
+                >
+                  {strings.editProfile} →
+                </button>
+              </div>
             </div>
 
             {editing && (

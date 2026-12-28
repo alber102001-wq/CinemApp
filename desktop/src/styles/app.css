@@ -71,10 +71,7 @@ body,
 .app-shell {
   min-height: 100vh;
   position: relative;
-  background:
-    radial-gradient(ellipse 80% 340px at 50% 0%, rgba(255, 206, 128, 0.11), transparent 72%),
-    radial-gradient(ellipse 55% 240px at 50% 210px, rgba(255, 45, 36, 0.14), transparent 75%),
-    #0d0a0e;
+  background: #070709;
 }
 
 .top-bar {
@@ -197,7 +194,7 @@ body,
   cursor: pointer;
 }
 
-/* ---------- Ceiling Lamps & Neon Sign ---------- */
+/* ---------- 1:1 Android Lit Plaster Wall, Conical Lamps & Hollow Glass Neon ---------- */
 .videoclub-viewport {
   padding: 0 24px 128px;
   width: 100%;
@@ -205,114 +202,63 @@ body,
   margin: 0 auto;
 }
 
-.ceiling-stage {
-  position: relative;
-  padding-top: 6px;
-  padding-bottom: 22px;
-  text-align: center;
-}
-
-.lamp-row {
-  display: flex;
-  justify-content: space-around;
-  max-width: 980px;
-  margin: 0 auto;
-  height: 112px;
-}
-
-.pendant-lamp {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.lamp-cord {
-  width: 2px;
-  height: 58px;
-  background: linear-gradient(180deg, #09090b, #2b292f);
-}
-
-.lamp-center .lamp-cord {
-  height: 48px;
-}
-
-.lamp-shade {
-  width: 78px;
-  height: 26px;
-  border-radius: 40px 40px 8px 8px;
-  background: linear-gradient(180deg, #27272e, #121216);
-  border-bottom: 2px solid #f7d996;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
-  z-index: 2;
-}
-
-.lamp-bulb {
-  width: 34px;
-  height: 10px;
-  margin-top: -3px;
-  border-radius: 0 0 20px 20px;
-  background: radial-gradient(circle, #fff9e6 20%, #ffd57a 75%, transparent 100%);
-  box-shadow: 0 4px 24px 8px rgba(255, 212, 128, 0.55);
-  z-index: 1;
-}
-
-.lamp-pool {
-  position: absolute;
-  top: 74px;
-  width: 320px;
-  height: 170px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 0%, rgba(255, 214, 138, 0.16), transparent 72%);
-  pointer-events: none;
-}
-
-.neon-sign-wrap {
-  position: relative;
-  display: inline-block;
-  margin-top: 12px;
-  padding: 6px 24px;
-}
-
-.neon-backglow {
-  position: absolute;
-  inset: -24px -40px;
-  background: radial-gradient(ellipse at center, rgba(255, 42, 34, 0.3), transparent 70%);
-  pointer-events: none;
-}
-
-.neon-sign-text {
-  position: relative;
-  font-family: "Chonburi", serif;
-  font-size: clamp(38px, 5.2vw, 66px);
-  letter-spacing: 0.08em;
-  color: #ffb8b2;
-  -webkit-text-stroke: 1.5px #ff3b30;
-  text-shadow:
-    0 0 8px rgba(255, 59, 48, 0.85),
-    0 0 22px rgba(255, 40, 32, 0.55),
-    0 0 48px rgba(220, 20, 18, 0.35);
-  user-select: none;
-}
-
-/* ---------- Aged Solid-Wood Bookshelf ---------- */
-.wood-cabinet {
-  border-radius: 10px;
+.vc-header-wall {
+  width: 100%;
+  height: clamp(240px, 28vw, 360px);
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
   overflow: hidden;
-  border-left: 16px solid #3c2212;
-  border-right: 16px solid #3c2212;
-  box-shadow:
-    0 28px 70px rgba(0, 0, 0, 0.78),
-    inset 6px 0 12px rgba(0, 0, 0, 0.55),
-    inset -6px 0 12px rgba(0, 0, 0, 0.55);
+  border-radius: 0;
+  position: relative;
+}
+
+.vc-header-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- Aged Solid-Walnut Bookshelf (exact Android wood textures & posts) ---------- */
+.wood-cabinet {
+  position: relative;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85);
   background: #140d09;
+}
+
+.wood-post {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  width: 24px;
+  z-index: 6;
+  background-size: 100% 480px;
+  background-repeat: repeat-y;
+  pointer-events: none;
+}
+
+.wood-post-left {
+  left: 0;
+  box-shadow: inset -4px 0 10px rgba(0, 0, 0, 0.65), 4px 0 12px rgba(0, 0, 0, 0.6);
+}
+
+.wood-post-right {
+  right: 0;
+  box-shadow: inset 4px 0 10px rgba(0, 0, 0, 0.65), -4px 0 12px rgba(0, 0, 0, 0.6);
 }
 
 .wood-crown,
 .wood-base {
-  height: 20px;
-  background: linear-gradient(180deg, #6b4328 0%, #4b2c18 45%, #2a170c 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 224, 186, 0.2), 0 6px 14px rgba(0, 0, 0, 0.6);
+  position: relative;
+  z-index: 8;
+  height: 26px;
+  background-size: 100% 100%;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 229, 189, 0.18),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.65),
+    0 8px 18px rgba(0, 0, 0, 0.72);
 }
 
 .shelf-bay {
@@ -321,13 +267,24 @@ body,
 }
 
 .shelf-backwall {
-  padding: 20px 14px 0;
+  position: relative;
+  padding: 24px 36px 0;
+  background-size: 220px 220px;
+  background-repeat: repeat;
+}
+
+.shelf-bay-ao {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(28, 17, 11, 0.18) 18%, rgba(24, 15, 10, 0.14) 85%, rgba(0, 0, 0, 0.36) 100%),
-    repeating-linear-gradient(90deg, #1b110b 0px, #1f140d 3px, #170e09 7px);
+    linear-gradient(90deg, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.15) 6%, transparent 14%, transparent 86%, rgba(0, 0, 0, 0.15) 94%, rgba(0, 0, 0, 0.62) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.47) 13%, rgba(0, 0, 0, 0.12) 30%, transparent 84%, rgba(0, 0, 0, 0.32) 100%);
 }
 
 .tape-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
   gap: 1px;
@@ -361,33 +318,37 @@ body,
 
 .wood-plank {
   position: relative;
-  height: 26px;
+  z-index: 7;
+  height: 24px;
   display: flex;
   align-items: center;
-  padding: 0 18px;
-  background:
-    linear-gradient(180deg, #74492c 0%, #58351e 35%, #3d2313 78%, #24130a 100%);
+  padding: 0 42px;
+  background-size: 100% 100%;
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 180, 0.22),
-    0 8px 18px rgba(0, 0, 0, 0.6);
+    inset 0 1px 0 rgba(255, 229, 189, 0.18),
+    inset 0 -5px 10px rgba(0, 0, 0, 0.68),
+    0 10px 18px rgba(0, 0, 0, 0.68);
 }
 
 .shelf-plaque {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: #e6d7be;
-  background: rgba(18, 12, 9, 0.72);
-  border: 1px solid rgba(255, 226, 178, 0.22);
-  border-radius: 4px;
-  padding: 2px 9px;
+  font-family: "Oswald", sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #e8e2d5;
+  background: rgba(26, 25, 28, 0.88);
+  border: 0.6px solid rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  padding: 1.5px 8px;
 }
 
 .empty-shelf-bay {
-  padding: 90px 24px;
+  padding: 96px 40px;
   text-align: center;
   color: var(--muted);
   font-size: 16px;
+  background-size: 220px 220px;
+  background-repeat: repeat;
 }
 
 /* ---------- Bottom Liquid Glass Dock ---------- */
@@ -1405,6 +1366,145 @@ body,
   min-height: 156px;
   font-size: 15px;
   line-height: 1.6;
+}
+
+/* ---------- Shelf Trophies & Achievements Showcase ---------- */
+.shelf-trophy-btn {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: bottom center;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease;
+}
+
+.shelf-trophy-btn:hover {
+  transform: translateY(-6px) scale(1.06);
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.85)) brightness(1.08);
+  z-index: 5;
+}
+
+.shelf-trophy-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 10%;
+  right: 10%;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 60%, transparent 100%);
+  pointer-events: none;
+}
+
+.shelf-trophy-img {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  display: block;
+  margin-bottom: 2px;
+  filter: drop-shadow(0 4px 7px rgba(0, 0, 0, 0.65));
+}
+
+.trophy-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.trophy-card.unlocked {
+  cursor: pointer;
+  border-color: rgba(255, 214, 10, 0.32);
+  background: rgba(255, 214, 10, 0.06);
+}
+
+.trophy-card.unlocked:hover {
+  background: rgba(255, 214, 10, 0.11);
+}
+
+.trophy-thumb {
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+.trophy-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.trophy-thumb img.locked-img {
+  filter: grayscale(100%);
+  opacity: 0.32;
+}
+
+.trophy-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.trophy-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trophy-check {
+  color: #30d158;
+  font-weight: 800;
+}
+
+.trophy-info p {
+  margin: 3px 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.trophy-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trophy-bar-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.trophy-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.trophy-bar-fill.done {
+  background: var(--gold);
+}
+
+.trophy-frac {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
 }
 
 .review-readonly {
