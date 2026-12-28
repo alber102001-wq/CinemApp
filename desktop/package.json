@@ -10,7 +10,7 @@
     "build:tauri-ui": "vite build --mode tauri"
   },
   "dependencies": {
-    "firebase": "^11.6.0",
+    "firebase": "^13.5.1",
     "lucide-react": "^0.487.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
