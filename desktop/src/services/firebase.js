@@ -17,10 +17,7 @@ const FIREBASE_CONFIG = {
   appId: "1:563752688006:web:943f80183c03ff84b83407",
   storageBucket: "gen-lang-client-0838605339.firebasestorage.app",
   apiKey: "AIzaSyBhTrO-ca3yAa27q3WvxGmlXQ0LlYy2NIk",
-  authDomain:
-    typeof window !== "undefined" && window.location.hostname === "gen-lang-client-0838605339.web.app"
-      ? "gen-lang-client-0838605339.web.app"
-      : "gen-lang-client-0838605339.firebaseapp.com",
+  authDomain: "gen-lang-client-0838605339.firebaseapp.com",
   messagingSenderId: "563752688006",
 };
 
