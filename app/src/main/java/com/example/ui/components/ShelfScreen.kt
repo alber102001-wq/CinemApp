@@ -168,9 +168,10 @@ fun ShelfScreen(
     val isArrakis = state.effectiveSceneId == com.example.model.SceneCatalog.ID_ARRAKIS
     val rootBg = if (isArrakis) {
         Brush.verticalGradient(
-            0f to Color(0xFFB08556),
-            0.35f to Color(0xFF7D5733),
-            1f to Color(0xFF4D331B),
+            0f to Color(0xFFDED1BF),
+            0.22f to Color(0xFFD1BEA7),
+            0.55f to Color(0xFF8C6239),
+            1f to Color(0xFF5A3B1F),
         )
     } else {
         Brush.verticalGradient(
@@ -325,19 +326,53 @@ fun ShelfScreen(
                         },
                 ) {
                     if (isArrakis) {
-                        val worldTileH = 844.dp
+                        // Seamless desert sky extension above y=0 (behind status bar & top pill — zero brown bar!)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .offset(y = (-258).dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0xFFE3D7C6),
+                                        0.65f to Color(0xFFD8C7B2),
+                                        1f to Color(0xFFD1BEA7),
+                                    )
+                                ),
+                        )
+                        // Zoomed-in immersive Arrakeen panorama (~1.38x closer for mobile impact) from behind top pill down to shelf crown
+                        Image(
+                            painter = painterResource(id = com.example.R.drawable.scene_arrakis),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(550.dp)
+                                .offset(y = (-125).dp),
+                        )
+                        // Soft top sky fade so panorama top blends invisibly into the sky extension behind status bar
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .offset(y = (-125).dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0xFFD1BEA7),
+                                        1f to Color.Transparent,
+                                    )
+                                ),
+                        )
+                        // Infinite seamless perspective dunes continuing behind the wooden shelf & base
                         val loopTileH = 938.dp
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Image(
-                                painter = painterResource(id = com.example.R.drawable.scene_arrakis_world),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(worldTileH),
-                            )
-                            val remH = (totalLogicalH - 844f).coerceAtLeast(0f)
-                            val loopCount = ((remH / 938f).toInt() + 1).coerceAtLeast(1)
+                        val remH = (totalLogicalH - 415f).coerceAtLeast(0f)
+                        val loopCount = ((remH / 938f).toInt() + 1).coerceAtLeast(1)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = 415.dp),
+                        ) {
                             repeat(loopCount) {
                                 Image(
                                     painter = painterResource(id = com.example.R.drawable.scene_arrakis_dunes_loop),
