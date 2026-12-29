@@ -66,6 +66,8 @@ function compressPhotoFile(file) {
 export default function ProfileModal({
   userId,
   profile,
+  isCreator = false,
+  activeSceneName = "Videoclub Clásico",
   following,
   requests,
   trophies = [],
@@ -75,6 +77,7 @@ export default function ProfileModal({
   setShowStickers,
   strings,
   onOpenTrophies,
+  onOpenScenes,
   onVisitFriend,
   onExportJson,
   onImportJson,
@@ -171,7 +174,10 @@ export default function ProfileModal({
               <div className="profile-head">
                 <Avatar profile={profile} size={56} />
                 <div className="profile-meta">
-                  <strong>{profile?.displayName || "Cinéfilo"}</strong>
+                  <strong>
+                    {profile?.displayName || "Cinéfilo"}
+                    {isCreator && <span className="creator-chip">👑 Creador</span>}
+                  </strong>
                   <span className="handle-line">
                     @{profile?.handle || "…"} ·{" "}
                     {profile?.isPublic !== false ? (
@@ -199,6 +205,14 @@ export default function ProfileModal({
                   onClick={onOpenTrophies}
                 >
                   🏆 Vitrina de Logros ({trophies.filter((t) => t.unlocked).length}/{trophies.length}) →
+                </button>
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ color: "#ffb347", marginTop: 0 }}
+                  onClick={onOpenScenes}
+                >
+                  🌍 Escenarios 3D ({activeSceneName}) →
                 </button>
                 <button
                   type="button"

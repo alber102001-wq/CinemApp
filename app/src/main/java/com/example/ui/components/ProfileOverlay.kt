@@ -341,6 +341,13 @@ fun ProfileOverlay(
                         Text("›", fontSize = 18.sp, color = CinemaTextSecondary)
                     }
                     GlassDivider()
+                    GlassListRow(onClick = { viewModel.openScenes() }) {
+                        val sceneName = com.example.model.SceneCatalog.byId(state.effectiveSceneId).name
+                        val creatorTag = if (state.isCreator) " · 👑" else ""
+                        Text("🌍 Escenarios 3D ($sceneName$creatorTag)", fontSize = 15.sp, color = Color(0xFFFFB347), fontWeight = FontWeight.SemiBold)
+                        Text("›", fontSize = 18.sp, color = CinemaTextSecondary)
+                    }
+                    GlassDivider()
                     GlassListRow(onClick = { editOpen = !editOpen }) {
                         Text(s.editProfilePrivacy, fontSize = 15.sp, color = CinemaAccent)
                         Text(if (editOpen) "⌄" else "›", fontSize = 18.sp, color = CinemaTextSecondary)

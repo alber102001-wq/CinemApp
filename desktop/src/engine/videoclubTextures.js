@@ -278,3 +278,64 @@ export function getVideoclubTextures() {
   };
   return cachedTextures;
 }
+
+
+/**
+ * Generates non-repeating procedural Arrakis wind-rippled desert sand & dunes
+ * calibrated to the exact RGB palette of scene_arrakis.jpg (bright 219,162,104 / mid 196,139,85 / dark 142,90,46).
+ * Every vertical pixel is unique (zero tiling/mirroring when scrolling down any shelf height!).
+ */
+export function renderArrakisSandToCanvas(canvas, cssW, cssH) {
+  if (!canvas || cssW <= 0 || cssH <= 0) return;
+  const scale = 3.2;
+  const w = Math.max(140, Math.min(520, Math.round(cssW / scale)));
+  const h = Math.max(180, Math.min(1800, Math.round(cssH / scale)));
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(w, h);
+  const data = img.data;
+
+  for (let py = 0; py < h; py++) {
+    const wy = py * scale;
+    for (let px = 0; px < w; px++) {
+      const wx = px * scale;
+
+      const duneMacro = fbm(wx * 0.0011 + 2.3, wy * 0.0014 + 5.7, 3);
+      const duneSlope = fbm(wx * 0.0028 + 11.4, wy * 0.0022 + 1.9, 2);
+
+      const rippleWarp = fbm(wx * 0.0045 + 7.1, wy * 0.0045 + 3.2, 2) * 14.0;
+      const rippleWave = Math.sin(wy * 0.14 + wx * 0.028 + rippleWarp) * 0.5 + 0.5;
+      const rippleSharp = Math.pow(rippleWave, 1.35);
+
+      const rockField = fbm(wx * 0.012 + 19.2, wy * 0.012 + 8.4, 2);
+      const rockPatch = rockField > 0.72 ? Math.min(1, (rockField - 0.72) / 0.16) : 0;
+
+      const grain = (nh(px * 5 + 13, py * 5 + 29) - 0.5) * 10;
+
+      const lum =
+        0.52 +
+        (duneMacro - 0.48) * 0.65 +
+        (duneSlope - 0.5) * 0.28 +
+        (rippleSharp - 0.5) * 0.18 -
+        rockPatch * 0.28;
+
+      const t = Math.max(0.05, Math.min(1.12, lum));
+      let r = 136 + (222 - 136) * t - rockPatch * 22 + grain;
+      let g = 84 + (165 - 84) * t - rockPatch * 18 + grain * 0.8;
+      let b = 42 + (106 - 42) * t - rockPatch * 12 + grain * 0.6;
+
+      const depthFade = 1 - Math.min(0.22, (wy / Math.max(1200, cssH)) * 0.18);
+      r *= depthFade;
+      g *= depthFade;
+      b *= depthFade;
+
+      const idx = (py * w + px) * 4;
+      data[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      data[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      data[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}

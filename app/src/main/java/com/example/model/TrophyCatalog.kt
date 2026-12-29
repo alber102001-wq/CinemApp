@@ -50,6 +50,11 @@ object TrophyCatalog {
     const val ID_SCIFI = "scifi_15"
     const val ID_DRAMA_ROMANCE = "drama_romance_15"
     const val ID_ANIMATION = "animation_15"
+    const val ID_BINGE_WATCHER = "binge_watcher"
+    const val ID_VIP_VIDEOCLUB = "vip_videoclub"
+    const val ID_FIVE_STAR = "five_star_10"
+    const val ID_CLASSIC_CINEMA = "classic_cinema_10"
+    const val ID_WATCHLIST = "watchlist_20"
 
     val JAMES_BOND_TMDB_IDS: List<Int> = listOf(
         646, 657, 658, 660, 667, 668, 681, 253, 682, 691,
@@ -285,6 +290,51 @@ object TrophyCatalog {
             heightUnits = 116f,
             targetCount = 15,
         ),
+        TrophySpec(
+            id = ID_BINGE_WATCHER,
+            title = "Binge-Watcher",
+            requirement = "Reseña 10 series (con puntuación y crítica escrita).",
+            drawableRes = R.drawable.trophy_heisenberg,
+            widthUnits = 112f,
+            heightUnits = 68f,
+            targetCount = 10,
+        ),
+        TrophySpec(
+            id = ID_VIP_VIDEOCLUB,
+            title = "Cliente VIP del videoclub",
+            requirement = "Ve y reseña 10 títulos en un mismo mes.",
+            drawableRes = R.drawable.trophy_popcorn,
+            widthUnits = 82f,
+            heightUnits = 112f,
+            targetCount = 10,
+        ),
+        TrophySpec(
+            id = ID_FIVE_STAR,
+            title = "Exigente de paladar fino",
+            requirement = "Reseña 10 títulos con una puntuación de 5.0 ★.",
+            drawableRes = R.drawable.trophy_walk_of_fame,
+            widthUnits = 84f,
+            heightUnits = 98f,
+            targetCount = 10,
+        ),
+        TrophySpec(
+            id = ID_CLASSIC_CINEMA,
+            title = "Viajero del Cine Clásico",
+            requirement = "Reseña 10 películas estrenadas antes de 1980.",
+            drawableRes = R.drawable.trophy_projector,
+            widthUnits = 86f,
+            heightUnits = 114f,
+            targetCount = 10,
+        ),
+        TrophySpec(
+            id = ID_WATCHLIST,
+            title = "Devorador de Pendientes",
+            requirement = "Acumula 20 o más títulos en tu lista de Pendientes.",
+            drawableRes = R.drawable.trophy_vhs_tape,
+            widthUnits = 96f,
+            heightUnits = 80f,
+            targetCount = 20,
+        ),
     )
 
     fun isReviewed(film: Film): Boolean =
@@ -344,6 +394,23 @@ object TrophyCatalog {
         val dramaRomCount = reviewedMovies.count { it.genres.contains(18) || it.genres.contains(10749) }
         val animCount = reviewedMovies.count { it.genres.contains(16) }
 
+        val bingeCount = reviewedTv.size
+        val maxMonthlyCount = reviewed
+            .mapNotNull { f ->
+                val w = f.watched.orEmpty().trim()
+                if (w.length >= 7 && w[4] == '-') w.substring(0, 7) else null
+            }
+            .groupingBy { it }
+            .eachCount()
+            .values
+            .maxOrNull() ?: 0
+        val fiveStarCount = reviewed.count { it.rating >= 5f }
+        val classicCount = reviewedMovies.count {
+            val y = it.year.orEmpty().trim().toIntOrNull() ?: 0
+            y in 1888..1979
+        }
+        val watchlistCount = allFilms.count { it.isPending }
+
         return ALL.map { spec ->
             val current = when (spec.id) {
                 ID_LETTERBOXD, ID_TIKTOK, ID_VARIETY -> reviewedCount
@@ -359,6 +426,11 @@ object TrophyCatalog {
                 ID_SCIFI -> scifiCount
                 ID_DRAMA_ROMANCE -> dramaRomCount
                 ID_ANIMATION -> animCount
+                ID_BINGE_WATCHER -> bingeCount
+                ID_VIP_VIDEOCLUB -> maxMonthlyCount
+                ID_FIVE_STAR -> fiveStarCount
+                ID_CLASSIC_CINEMA -> classicCount
+                ID_WATCHLIST -> watchlistCount
                 else -> 0
             }
             TrophyProgress(

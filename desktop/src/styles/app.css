@@ -1540,3 +1540,367 @@ body,
   font-weight: 600;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
 }
+
+/* ============================================================================
+ * 3D Immersive Scene: Arrakis (Dune) + Scene Picker Modal & Creator Badge
+ * ============================================================================ */
+.shell-arrakis {
+  background: #6f4c2b;
+  position: relative;
+}
+
+.viewport-arrakis {
+  position: relative;
+  z-index: 1;
+  max-width: none;
+  min-height: 100vh;
+  padding: 0 44px 156px;
+  background-color: #8c6239;
+  background-size: 100% auto, 100% auto;
+  background-position: center top, center top;
+  background-repeat: no-repeat, repeat-y;
+}
+
+@media (max-width: 720px) {
+  .viewport-arrakis {
+    padding: 0 12px 128px;
+    background-size: cover;
+  }
+}
+
+.scene-arrakis-header {
+  width: calc(100% + 88px);
+  margin-left: -44px;
+  margin-bottom: -14px;
+  height: auto !important;
+  aspect-ratio: 21 / 9;
+  min-height: 290px;
+  max-height: 540px;
+  border-radius: 0;
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+.scene-arrakis-header .vc-header-svg {
+  position: relative;
+  z-index: 3;
+}
+
+@media (max-width: 720px) {
+  .scene-arrakis-header {
+    width: calc(100% + 24px);
+    margin-left: -12px;
+    margin-bottom: -10px;
+    aspect-ratio: 16 / 10;
+    min-height: 250px;
+  }
+}
+
+.arrakis-sun-haze {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 45% at 22% 24%, rgba(255, 232, 180, 0.28) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(255, 235, 195, 0.08) 0%, transparent 55%, rgba(36, 20, 6, 0.36) 100%);
+}
+
+.arrakis-spice-dust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.48;
+  background-image:
+    radial-gradient(1.6px 1.6px at 14% 28%, rgba(255, 214, 122, 0.95) 50%, transparent 100%),
+    radial-gradient(1.4px 1.4px at 31% 62%, rgba(255, 195, 90, 0.85) 50%, transparent 100%),
+    radial-gradient(1.8px 1.8px at 48% 36%, rgba(255, 230, 160, 0.9) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 68% 58%, rgba(255, 200, 100, 0.9) 50%, transparent 100%),
+    radial-gradient(1.3px 1.3px at 84% 26%, rgba(255, 224, 140, 0.85) 50%, transparent 100%),
+    radial-gradient(1.7px 1.7px at 91% 72%, rgba(255, 190, 88, 0.85) 50%, transparent 100%);
+  animation: spiceDrift 14s ease-in-out infinite alternate;
+}
+
+@keyframes spiceDrift {
+  0% {
+    transform: translate3d(-10px, 4px, 0);
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.62;
+  }
+  100% {
+    transform: translate3d(14px, -6px, 0);
+    opacity: 0.42;
+  }
+}
+
+.arrakis-crown-blend {
+  display: none;
+}
+
+.cabinet-arrakis {
+  position: relative;
+  z-index: 2;
+  /* Directional sunlight from upper-left: subtle warm rim on left, deep long cast shadow to the right & bottom */
+  box-shadow:
+    -6px 14px 24px rgba(42, 22, 6, 0.42),
+    26px 32px 46px rgba(28, 14, 3, 0.78),
+    0 36px 56px rgba(24, 12, 2, 0.82);
+}
+
+.cabinet-arrakis::after {
+  content: "";
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  bottom: -18px;
+  height: 28px;
+  pointer-events: none;
+  background: radial-gradient(ellipse 52% 65% at 50% 35%, rgba(28, 14, 2, 0.72) 0%, transparent 78%);
+  z-index: -1;
+}
+
+.cabinet-arrakis .wood-crown {
+  filter: sepia(0.16) brightness(1.1) saturate(1.12);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 226, 158, 0.42),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.65),
+    0 8px 18px rgba(0, 0, 0, 0.72);
+}
+
+/* Creator badge & Scene Picker Modal */
+.creator-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 214, 10, 0.16);
+  border: 1px solid rgba(255, 214, 10, 0.4);
+  color: #ffd60a;
+  vertical-align: middle;
+}
+
+.creator-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  margin-bottom: 16px;
+  background: rgba(255, 214, 10, 0.12);
+  border: 1px solid rgba(255, 214, 10, 0.34);
+  color: #ffe88a;
+  font-size: 13px;
+}
+
+.creator-banner.supporter {
+  background: rgba(48, 209, 88, 0.12);
+  border-color: rgba(48, 209, 88, 0.35);
+  color: #a6f4bc;
+}
+
+.support-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 16px;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, rgba(255, 179, 71, 0.14), rgba(229, 55, 42, 0.12));
+  border: 1px solid rgba(255, 179, 71, 0.32);
+}
+
+.support-banner-copy {
+  flex: 1 1 260px;
+}
+
+.support-banner-copy strong {
+  display: block;
+  font-size: 14px;
+  color: #ffd58a;
+  margin-bottom: 4px;
+}
+
+.support-banner-copy p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(245, 243, 238, 0.78);
+}
+
+.support-kofi-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.scene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.scene-card {
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.scene-card.active {
+  border-color: rgba(255, 179, 71, 0.65);
+  box-shadow: 0 0 0 1px rgba(255, 179, 71, 0.28);
+}
+
+.scene-thumb {
+  position: relative;
+  height: 136px;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.thumb-videoclub {
+  background:
+    radial-gradient(circle at 50% 25%, rgba(255, 200, 120, 0.22), transparent 55%),
+    radial-gradient(circle at 50% 75%, rgba(255, 59, 48, 0.26), transparent 60%),
+    #121216;
+}
+
+.scene-thumb-neon {
+  font-family: "Chonburi", serif;
+  font-size: 22px;
+  color: transparent;
+  -webkit-text-stroke: 1.2px #ff5442;
+  text-shadow: 0 0 14px rgba(255, 59, 48, 0.7);
+}
+
+.scene-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
+.scene-badge.free {
+  background: rgba(48, 209, 88, 0.25);
+  border: 1px solid rgba(48, 209, 88, 0.45);
+  color: #a7f3bd;
+}
+
+.scene-badge.pro {
+  background: rgba(245, 158, 11, 0.28);
+  border: 1px solid rgba(255, 196, 92, 0.55);
+  color: #ffe29a;
+}
+
+.scene-active-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(16, 16, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+.scene-card-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.scene-card-body strong {
+  font-size: 15px;
+}
+
+.scene-card-body p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  flex: 1;
+}
+
+.scene-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.scene-card-actions .primary-pill-btn,
+.scene-card-actions .ghost-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  padding: 8px 12px;
+  text-decoration: none;
+}
+
+.preview-floating-bar {
+  position: fixed;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(24, 18, 10, 0.88);
+  border: 1px solid rgba(255, 196, 92, 0.45);
+  backdrop-filter: blur(18px);
+  color: #ffe8b0;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+}
+
+.preview-floating-bar a {
+  background: #f59e0b;
+  color: #160e04;
+  padding: 5px 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.preview-floating-bar button {
+  background: rgba(255, 255, 255, 0.14);
+  border: 0;
+  color: #fff;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 12px;
+}

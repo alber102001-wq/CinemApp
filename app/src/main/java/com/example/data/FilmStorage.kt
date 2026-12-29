@@ -59,6 +59,10 @@ class FilmStorage(context: Context) {
         get() = prefs.getString("vc-lang", "auto") ?: "auto"
         set(value) = prefs.edit().putString("vc-lang", value).apply()
 
+    var selectedSceneId: String
+        get() = prefs.getString("vc-scene", "videoclub") ?: "videoclub"
+        set(value) = prefs.edit().putString("vc-scene", value).apply()
+
     fun loadTrophyPlacements(): Map<String, TrophyPlacement> {
         val raw = prefs.getString("vc-trophies", null) ?: return emptyMap()
         return runCatching {

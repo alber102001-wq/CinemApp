@@ -33,10 +33,10 @@ const I18N = {
       "Crea tu @alias, elige si tu videoteca es pública o privada, busca amigos y visita sus estanterías para comparar notas y descubrir nuevas películas.",
     f4_title: "Trofeos y Vitrina de Logros",
     f4_desc:
-      "Desbloquea 15 miniaturas realistas (Óscar, Snitch Dorada, Anillo Único, Guantelete del Infinito, DeLorean…) que se colocan entre tus VHS en la estantería.",
-    f5_title: "Estética Videoclub + Liquid Glass",
+      "Desbloquea 20 miniaturas realistas (Óscar, Snitch Dorada, Anillo Único, Guantelete del Infinito, DeLorean, Walter White…) que se colocan entre tus VHS en la estantería.",
+    f5_title: "Escenarios 3D + Liquid Glass",
     f5_desc:
-      "Estantería de madera envejecida con lámparas colgantes, letrero de neón realista y menús flotantes de cristal inspirados en iOS.",
+      "Estantería de madera envejecida en tu videoclub clásico o inmersa en escenarios 3D hiperrealistas como Arrakis (Dune), con neón adaptable e interfaz Liquid Glass.",
     f6_title: "Nube segura y 6 idiomas",
     f6_desc:
       "Tu colección se guarda automáticamente en tu cuenta de Google con reglas de seguridad blindadas y soporte en ES, EN, FR, DE, IT y PT.",
@@ -102,10 +102,10 @@ const I18N = {
       "Pick your @handle, choose public or private visibility, search friends, and browse their VHS shelves to compare ratings and reviews.",
     f4_title: "Shelf Trophies & Achievements",
     f4_desc:
-      "Unlock 15 photorealistic miniature trophies (Oscar, Golden Snitch, One Ring, Infinity Gauntlet, DeLorean…) displayed right between your VHS tapes.",
-    f5_title: "Videoclub Aesthetics + Liquid Glass",
+      "Unlock 20 photorealistic miniature trophies (Oscar, Golden Snitch, One Ring, Infinity Gauntlet, DeLorean, Heisenberg…) displayed right between your VHS tapes.",
+    f5_title: "3D Scenes + Liquid Glass",
     f5_desc:
-      "Aged solid-wood shelves under hanging pendant lamps, realistic neon signage, and tactile floating glass controls.",
+      "Aged solid-wood shelves in your classic video store or immersed in hyper-realistic 3D environments like Arrakis (Dune) with adaptive neon lighting.",
     f6_title: "Secure cloud & 6 languages",
     f6_desc:
       "Your library syncs automatically with your Google account behind hardened security rules, with full support for EN, ES, FR, DE, IT & PT.",

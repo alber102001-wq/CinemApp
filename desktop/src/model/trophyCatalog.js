@@ -1,4 +1,4 @@
-/* 1:1 Port of Android TrophyCatalog.kt (15 trophies) */
+/* 1:1 Port of Android TrophyCatalog.kt (20 trophies) */
 
 export const JAMES_BOND_TMDB_IDS = [
   646, 657, 658, 660, 667, 668, 681, 253, 682, 691,
@@ -233,6 +233,51 @@ export const TROPHIES = [
     heightUnits: 116,
     targetCount: 15,
   },
+  {
+    id: "binge_watcher",
+    title: "Binge-Watcher",
+    requirement: "Reseña 10 series (con puntuación y crítica escrita).",
+    image: "./trophies/trophy_heisenberg.png",
+    widthUnits: 112,
+    heightUnits: 68,
+    targetCount: 10,
+  },
+  {
+    id: "vip_videoclub",
+    title: "Cliente VIP del videoclub",
+    requirement: "Ve y reseña 10 títulos en un mismo mes.",
+    image: "./trophies/trophy_popcorn.png",
+    widthUnits: 82,
+    heightUnits: 112,
+    targetCount: 10,
+  },
+  {
+    id: "five_star_10",
+    title: "Exigente de paladar fino",
+    requirement: "Reseña 10 títulos con una puntuación de 5.0 ★.",
+    image: "./trophies/trophy_walk_of_fame.png",
+    widthUnits: 84,
+    heightUnits: 98,
+    targetCount: 10,
+  },
+  {
+    id: "classic_cinema_10",
+    title: "Viajero del Cine Clásico",
+    requirement: "Reseña 10 películas estrenadas antes de 1980.",
+    image: "./trophies/trophy_projector.png",
+    widthUnits: 86,
+    heightUnits: 114,
+    targetCount: 10,
+  },
+  {
+    id: "watchlist_20",
+    title: "Devorador de Pendientes",
+    requirement: "Acumula 20 o más títulos en tu lista de Pendientes.",
+    image: "./trophies/trophy_vhs_tape.png",
+    widthUnits: 96,
+    heightUnits: 80,
+    targetCount: 20,
+  },
 ];
 
 function normalizeText(str) {
@@ -296,6 +341,23 @@ export function evaluateTrophies(allFilms) {
   const dramaRomCount = reviewedMovies.filter((f) => (f.genres || []).includes(18) || (f.genres || []).includes(10749)).length;
   const animCount = reviewedMovies.filter((f) => (f.genres || []).includes(16)).length;
 
+  const bingeCount = reviewedTv.length;
+  const monthCounts = new Map();
+  for (const f of reviewed) {
+    const w = String(f.watched || "").trim();
+    if (w.length >= 7 && w[4] === "-") {
+      const ym = w.slice(0, 7);
+      monthCounts.set(ym, (monthCounts.get(ym) || 0) + 1);
+    }
+  }
+  const maxMonthlyCount = monthCounts.size ? Math.max(...monthCounts.values()) : 0;
+  const fiveStarCount = reviewed.filter((f) => Number(f.rating) >= 5).length;
+  const classicCount = reviewedMovies.filter((f) => {
+    const y = parseInt(String(f.year || "").trim(), 10);
+    return y >= 1888 && y <= 1979;
+  }).length;
+  const watchlistCount = (allFilms || []).filter((f) => Boolean(f.pending)).length;
+
   const counts = {
     letterboxd_5: reviewedCount,
     tiktok_50: reviewedCount,
@@ -312,6 +374,11 @@ export function evaluateTrophies(allFilms) {
     scifi_15: scifiCount,
     drama_romance_15: dramaRomCount,
     animation_15: animCount,
+    binge_watcher: bingeCount,
+    vip_videoclub: maxMonthlyCount,
+    five_star_10: fiveStarCount,
+    classic_cinema_10: classicCount,
+    watchlist_20: watchlistCount,
   };
 
   return TROPHIES.map((spec) => {

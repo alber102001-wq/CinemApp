@@ -25,12 +25,22 @@ import FiltersModal from "./components/FiltersModal";
 import StatsWrappedModal from "./components/StatsWrappedModal";
 import ProfileModal from "./components/ProfileModal";
 import ShareCardModal from "./components/ShareCardModal";
+import SceneModal from "./components/SceneModal";
 import { TrophyDetailModal, TrophyShowcaseModal } from "./components/TrophyModals";
 import {
   evaluateTrophies,
   loadTrophyPlacements,
   saveTrophyPlacements,
 } from "./model/trophyCatalog";
+import {
+  getSceneById,
+  hasProScenesAccess,
+  isCreatorEmail,
+  KOFI_SUPPORT_URL,
+  loadSelectedSceneId,
+  saveSelectedSceneId,
+  SUPPORT_PRICE_LABEL,
+} from "./model/sceneCatalog";
 
 export default function App() {
   const [user, setUser] = useState(undefined);
@@ -58,10 +68,12 @@ export default function App() {
     () => localStorage.getItem("cinemapp-stickers") !== "false"
   );
 
-  const [activeModal, setActiveModal] = useState(null); // null | 'add' | 'filters' | 'stats' | 'profile' | 'trophies'
+  const [activeModal, setActiveModal] = useState(null); // null | 'add' | 'filters' | 'stats' | 'profile' | 'trophies' | 'scenes'
   const [selectedFilm, setSelectedFilm] = useState(null);
   const [selectedTrophyId, setSelectedTrophyId] = useState(null);
   const [trophyPlacements, setTrophyPlacements] = useState(() => loadTrophyPlacements());
+  const [selectedSceneId, setSelectedSceneId] = useState(() => loadSelectedSceneId());
+  const [previewSceneId, setPreviewSceneId] = useState(null);
   const [shareFilm, setShareFilm] = useState(null);
   const [toast, setToast] = useState("");
   const [deferredInstall, setDeferredInstall] = useState(null);
@@ -204,6 +216,27 @@ export default function App() {
   const activeFilms = visitingProfile ? visitingFilms : ownFilms;
   const activeProfile = visitingProfile || ownProfile;
   const activeHandle = activeProfile?.handle ? `@${activeProfile.handle}` : user?.displayName || "@cinefilo";
+  const isCreator = isCreatorEmail(user?.email);
+  const hasProAccess = hasProScenesAccess(user, ownProfile);
+  const effectiveSceneId = previewSceneId || (hasProAccess || selectedSceneId === "videoclub" ? selectedSceneId : "videoclub");
+  const activeScene = getSceneById(effectiveSceneId);
+
+  const handleSelectScene = (id) => {
+    setPreviewSceneId(null);
+    setSelectedSceneId(id);
+    saveSelectedSceneId(id);
+    setActiveModal(null);
+    showToast(`Escenario: ${getSceneById(id).name}`);
+  };
+
+  const handlePreviewScene = (id) => {
+    setActiveModal(null);
+    setPreviewSceneId(id);
+    showToast("Vista previa de Arrakis (15s)");
+    setTimeout(() => {
+      setPreviewSceneId((cur) => (cur === id ? null : cur));
+    }, 15000);
+  };
 
   const availableYears = useMemo(() => {
     const s = new Set();
@@ -344,7 +377,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${effectiveSceneId === "arrakis" ? "shell-arrakis" : ""}`}>
       {/* Top Floating Stats Pill + Desktop Zoom Controls */}
       <header className="top-bar">
         {visitingProfile ? (
@@ -412,6 +445,7 @@ export default function App() {
       <ShelfView
         films={filteredFilms}
         activeTrophies={activeTrophies}
+        sceneId={effectiveSceneId}
         tab={tab}
         zoom={zoom}
         showStickers={showStickers}
@@ -552,6 +586,8 @@ export default function App() {
         <ProfileModal
           userId={user.uid}
           profile={ownProfile}
+          isCreator={isCreator}
+          activeSceneName={activeScene.name}
           following={following}
           requests={requests}
           trophies={trophies}
@@ -561,6 +597,7 @@ export default function App() {
           setShowStickers={setShowStickers}
           strings={strings}
           onOpenTrophies={() => setActiveModal("trophies")}
+          onOpenScenes={() => setActiveModal("scenes")}
           onVisitFriend={(uid) => handleVisitFriend(uid)}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}
@@ -569,6 +606,17 @@ export default function App() {
             await logoutUser();
           }}
           onToast={showToast}
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "scenes" && (
+        <SceneModal
+          activeSceneId={selectedSceneId}
+          isCreator={isCreator}
+          hasProAccess={hasProAccess}
+          onSelectScene={handleSelectScene}
+          onPreviewScene={handlePreviewScene}
           onClose={() => setActiveModal(null)}
         />
       )}
@@ -610,6 +658,18 @@ export default function App() {
           onToast={showToast}
           onClose={() => setShareFilm(null)}
         />
+      )}
+
+      {previewSceneId && (
+        <div className="preview-floating-bar">
+          <span>✨ Vista previa de {activeScene.name}</span>
+          <a href={KOFI_SUPPORT_URL} target="_blank" rel="noopener noreferrer">
+            Apoyar ({SUPPORT_PRICE_LABEL})
+          </a>
+          <button type="button" onClick={() => setPreviewSceneId(null)}>
+            Salir
+          </button>
+        </div>
       )}
 
       {toast && <div className="toast-pill">{toast}</div>}

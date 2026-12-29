@@ -49,6 +49,7 @@ import com.example.ui.components.SharePreviewOverlay
 import com.example.ui.components.ShelfScreen
 import com.example.ui.components.TrophyDetailOverlay
 import com.example.ui.components.TrophyShowcaseOverlay
+import com.example.ui.components.SceneOverlay
 import com.example.ui.components.WrappedOverlay
 import com.example.ui.components.YearStatsSheet
 import com.example.ui.i18n.AppLanguage
@@ -240,6 +241,18 @@ class MainActivity : ComponentActivity() {
                                         onDismiss = { viewModel.closeOverlay() },
                                     ) { requestClose ->
                                         TrophyShowcaseOverlay(
+                                            state = state,
+                                            viewModel = viewModel,
+                                            onRequestClose = requestClose,
+                                        )
+                                    }
+                                }
+                                ActiveOverlay.Scenes -> {
+                                    LiquidMorphOverlay(
+                                        origin = TransformOrigin(0.08f, 0.94f),
+                                        onDismiss = { viewModel.closeOverlay() },
+                                    ) { requestClose ->
+                                        SceneOverlay(
                                             state = state,
                                             viewModel = viewModel,
                                             onRequestClose = requestClose,

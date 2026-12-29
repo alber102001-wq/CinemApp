@@ -72,6 +72,7 @@ sealed interface ActiveOverlay {
     data object Settings : ActiveOverlay
     data object Profile : ActiveOverlay
     data object Trophies : ActiveOverlay
+    data object Scenes : ActiveOverlay
     data class TrophyDetail(val trophyId: String) : ActiveOverlay
     data class YearStats(val selectedYear: String) : ActiveOverlay
     data class Wrapped(val yearLabel: String) : ActiveOverlay
@@ -119,8 +120,16 @@ data class CinemAppUiState(
     val updateDownloadProgress: Float? = null,
     val trophies: List<TrophyProgress> = emptyList(),
     val trophyPlacements: Map<String, TrophyPlacement> = emptyMap(),
+    val selectedSceneId: String = com.example.model.SceneCatalog.ID_VIDEOCLUB,
+    val previewSceneId: String? = null,
+    val isCreator: Boolean = false,
+    val hasProScenesAccess: Boolean = false,
 ) {
     val isVisiting: Boolean get() = visitingProfile != null
+    val effectiveSceneId: String
+        get() = previewSceneId
+            ?: if (hasProScenesAccess || selectedSceneId == com.example.model.SceneCatalog.ID_VIDEOCLUB) selectedSceneId
+            else com.example.model.SceneCatalog.ID_VIDEOCLUB
 }
 
 class CinemAppViewModel(
@@ -161,9 +170,14 @@ class CinemAppViewModel(
             authorName = initialAuthor,
             appLanguage = AppLanguage.fromCode(storage.appLanguageCode),
             trophyPlacements = storage.loadTrophyPlacements(),
+            selectedSceneId = storage.selectedSceneId,
+            isCreator = com.example.model.SceneCatalog.isCreatorEmail(userEmail),
+            hasProScenesAccess = com.example.model.SceneCatalog.isCreatorEmail(userEmail),
         )
     )
     val uiState: StateFlow<CinemAppUiState> = _uiState.asStateFlow()
+
+    private var scenePreviewJob: Job? = null
 
     private var observeJob: Job? = null
     private var enrichJob: Job? = null
@@ -188,6 +202,40 @@ class CinemAppViewModel(
         startCloudObservation()
         startSocialObservation()
         checkForUpdates(manual = false)
+    }
+
+    fun openScenes() {
+        _uiState.update { it.copy(activeOverlay = ActiveOverlay.Scenes) }
+    }
+
+    fun selectScene(sceneId: String) {
+        scenePreviewJob?.cancel()
+        storage.selectedSceneId = sceneId
+        val name = com.example.model.SceneCatalog.byId(sceneId).name
+        _uiState.update {
+            it.copy(
+                selectedSceneId = sceneId,
+                previewSceneId = null,
+                toastMessage = "Escenario: $name",
+            )
+        }
+    }
+
+    fun previewScene(sceneId: String) {
+        scenePreviewJob?.cancel()
+        val name = com.example.model.SceneCatalog.byId(sceneId).name
+        _uiState.update {
+            it.copy(
+                previewSceneId = sceneId,
+                toastMessage = "Vista previa: $name (15s)",
+            )
+        }
+        scenePreviewJob = viewModelScope.launch {
+            delay(15_000L)
+            _uiState.update { cur ->
+                if (cur.previewSceneId == sceneId) cur.copy(previewSceneId = null) else cur
+            }
+        }
     }
 
     fun checkForUpdates(manual: Boolean = false) {

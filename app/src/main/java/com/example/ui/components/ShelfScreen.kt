@@ -165,16 +165,25 @@ fun ShelfScreen(
             }
         }
 
+    val isArrakis = state.effectiveSceneId == com.example.model.SceneCatalog.ID_ARRAKIS
+    val rootBg = if (isArrakis) {
+        Brush.verticalGradient(
+            0f to Color(0xFFB08556),
+            0.35f to Color(0xFF7D5733),
+            1f to Color(0xFF4D331B),
+        )
+    } else {
+        Brush.verticalGradient(
+            0f to Color(0xFF070709),
+            0.35f to Color(0xFF09090B),
+            1f to Color(0xFF050507),
+        )
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color(0xFF070709),
-                    0.35f to Color(0xFF09090B),
-                    1f to Color(0xFF050507),
-                )
-            ),
+            .background(rootBg),
     ) {
         val baseDensity = LocalDensity.current
         val viewportW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -315,36 +324,62 @@ fun ShelfScreen(
                             translationY = clY
                         },
                 ) {
-                    // Physically rendered matte plaster wall illuminated per-pixel by the 3 downward pendant cones & crimson neon
-                    // (ZERO translucent fog ovals or hard arc cutoffs!)
-                    val wallImg = remember(state.woodTextures) {
-                        state.woodTextures?.wall?.takeIf { !it.isRecycled }?.asImageBitmap()
-                    }
-                    if (wallImg != null) {
-                        Image(
-                            bitmap = wallImg,
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(440.dp),
-                        )
+                    if (isArrakis) {
+                        val worldTileH = 844.dp
+                        val loopTileH = 938.dp
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Image(
+                                painter = painterResource(id = com.example.R.drawable.scene_arrakis_world),
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(worldTileH),
+                            )
+                            val remH = (totalLogicalH - 844f).coerceAtLeast(0f)
+                            val loopCount = ((remH / 938f).toInt() + 1).coerceAtLeast(1)
+                            repeat(loopCount) {
+                                Image(
+                                    painter = painterResource(id = com.example.R.drawable.scene_arrakis_dunes_loop),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.FillBounds,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(loopTileH),
+                                )
+                            }
+                        }
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(440.dp)
-                                .background(Color(0xFF0A090B)),
-                        )
+                        // Physically rendered matte plaster wall illuminated per-pixel by the 3 downward pendant cones & crimson neon
+                        val wallImg = remember(state.woodTextures) {
+                            state.woodTextures?.wall?.takeIf { !it.isRecycled }?.asImageBitmap()
+                        }
+                        if (wallImg != null) {
+                            Image(
+                                bitmap = wallImg,
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(440.dp),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(440.dp)
+                                    .background(Color(0xFF0A090B)),
+                            )
+                        }
                     }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
                         // Ceiling space above Neon Sign (250dp)
                         Spacer(modifier = Modifier.fillMaxWidth().height(250.dp))
 
-                        // Neon CINEMAPP Sign (170dp) + Wooden Cabinet (all surface illumination is physically baked into the materials!)
+                        // Neon CINEMAPP Sign (170dp) + Wooden Cabinet
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            NeonSign()
+                            NeonSign(isArrakis = isArrakis)
 
                             WoodenCabinet(
                                 rows = state.shelfRows,
@@ -407,8 +442,10 @@ fun ShelfScreen(
                         )
                     }
 
-                    // Physical ceiling pendant fixtures (no air fog or oval stickers!)
-                    HangingLamps()
+                    // Physical ceiling pendant fixtures (only in classic indoor Videoclub)
+                    if (!isArrakis) {
+                        HangingLamps()
+                    }
                 }
             }
         }
@@ -892,7 +929,7 @@ private fun HangingLamps() {
 }
 
 @Composable
-private fun NeonSign() {
+private fun NeonSign(isArrakis: Boolean = false) {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val fontSizeSp = remember(density) {
@@ -923,15 +960,28 @@ private fun NeonSign() {
             val u = size.width / 700f
             val left = 72f * u
             val right = size.width - 72f * u
+            val railGlintMid = if (isArrakis) Color(0xEBFFC45C) else Color(0xD9FF3B2B)
+            val railGlintSide = if (isArrakis) Color(0xAAD97706) else Color(0x99B81D13)
+            if (isArrakis) {
+                val pLeft = left + (right - left) * 0.08f
+                val pRight = left + (right - left) * 0.92f
+                val topPostY = size.height * 0.34f
+                for (px in listOf(pLeft, pRight)) {
+                    drawRoundRect(
+                        color = Color(0xFF261910),
+                        topLeft = Offset(px - 3.2f * u, topPostY),
+                        size = androidx.compose.ui.geometry.Size(6.4f * u, size.height - topPostY + 4f * u),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u),
+                    )
+                }
+            }
             for (ry in listOf(size.height * 0.36f, size.height * 0.66f)) {
-                // Physical drop shadow of metal bar cast downward onto the lit plaster wall
                 drawRoundRect(
                     color = Color(0xA6000000),
                     topLeft = Offset(left, ry + 3.4f * u),
                     size = androidx.compose.ui.geometry.Size(right - left, 4.2f * u),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u),
                 )
-                // Base dark gunmetal support rail
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         listOf(Color(0xFF28272B), Color(0xFF121215)),
@@ -942,15 +992,12 @@ private fun NeonSign() {
                     size = androidx.compose.ui.geometry.Size(right - left, 3.8f * u),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * u, 2f * u),
                 )
-                // Crimson specular highlight glinting along the metallic rail directly behind the 8 neon letters (x = 92..608)
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        0.06f to Color(0x99B81D13),
-                        0.22f to Color(0xCCEE2D20),
-                        0.50f to Color(0xD9FF3B2B),
-                        0.78f to Color(0xCCEE2D20),
-                        0.94f to Color(0x99B81D13),
+                        0.08f to railGlintSide,
+                        0.50f to railGlintMid,
+                        0.92f to railGlintSide,
                         1f to Color.Transparent,
                         startX = left,
                         endX = right,
@@ -962,7 +1009,11 @@ private fun NeonSign() {
             }
         }
 
-        // Physical shadow of the glass neon tubing cast slightly down-right onto the plaster wall behind it
+        val glowColor = if (isArrakis) Color(0xFFD97706) else Color(0xFFE5281B)
+        val shadowGlow = if (isArrakis) Color(0xE6F59E0B) else Color(0xD9F0281A)
+        val tubeColor = if (isArrakis) Color(0xFFFFB347) else Color(0xFFFF4636)
+        val coreColor = if (isArrakis) Color(0xFFFFF7E0) else Color(0xFFFFEAE3)
+
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
@@ -982,31 +1033,29 @@ private fun NeonSign() {
             ),
         )
 
-        // Tight optical glass tube outer glow (strictly hugs each letter stroke — wall illumination is already in the plaster!)
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
             fontSize = fontSizeSp,
             letterSpacing = (-1.5).sp,
-            color = Color(0xFFE5281B),
+            color = glowColor,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
                 drawStyle = Stroke(width = with(density) { 3.2.dp.toPx() }.coerceAtLeast(2f)),
                 shadow = Shadow(
-                    color = Color(0xD9F0281A),
+                    color = shadowGlow,
                     blurRadius = with(density) { 9.dp.toPx() }.coerceAtLeast(3f),
                 ),
             ),
         )
 
-        // Physical glass tube body (vivid crimson neon gas)
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
             fontSize = fontSizeSp,
             letterSpacing = (-1.5).sp,
-            color = Color(0xFFFF4636),
+            color = tubeColor,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
@@ -1014,13 +1063,12 @@ private fun NeonSign() {
             ),
         )
 
-        // Crisp incandescent warm-white plasma filament inside the center of the glass tube
         Text(
             text = "CINEMAPP",
             fontFamily = ChonburiFont,
             fontSize = fontSizeSp,
             letterSpacing = (-1.5).sp,
-            color = Color(0xFFFFEAE3),
+            color = coreColor,
             maxLines = 1,
             softWrap = false,
             style = TextStyle(

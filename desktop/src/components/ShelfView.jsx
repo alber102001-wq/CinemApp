@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { renderVhsSpineToCanvas, spineLogicalWidth, tiltOf } from "../engine/vhsArtEngine";
 import { generateLitWallDataUrl, getVideoclubTextures } from "../engine/videoclubTextures";
+import { getSceneById } from "../model/sceneCatalog";
 
 function VhsSpineItem({ film, showStickers, widthPx, heightPx, marginLeftPx = 0, marginRightPx = 0, onSelect }) {
   const canvasRef = useRef(null);
@@ -73,14 +74,16 @@ function ShelfTrophyItem({ trophy, widthPx, heightPx, onSelect }) {
 }
 
 /**
- * Exact 1:1 SVG port of Android ShelfScreen HangingLamps() + NeonSign()
- * over a full-width physically-lit plaster wall texture (edge-to-edge, zero black bars!).
+ * Adaptive 3D Header:
+ * - "videoclub": 1:1 Android Lit Plaster Wall + 3 Conical Pendant Lamps + Classic Red Hollow Neon
+ * - "arrakis": Hyper-realistic 3D Arrakeen / Dune panorama + spice dust particles + standing amber-gold neon
  */
-function VideoclubHeader() {
+function VideoclubHeader({ scene }) {
   const headerRef = useRef(null);
+  const isArrakis = scene.id === "arrakis";
   const [size, setSize] = useState(() => ({
     w: Math.max(360, Math.min(1872, window.innerWidth - 48)),
-    h: Math.round(Math.max(240, Math.min(360, window.innerWidth * 0.28))),
+    h: Math.round(Math.max(250, Math.min(390, window.innerWidth * 0.30))),
   }));
 
   useEffect(() => {
@@ -99,9 +102,12 @@ function VideoclubHeader() {
 
   const W = size.w;
   const H = size.h;
-  const s = H / 420;
+  const s = isArrakis ? Math.min(H / 420, W / 760) : H / 420;
 
-  const wallUrl = useMemo(() => generateLitWallDataUrl(W, H), [W, H]);
+  const wallUrl = useMemo(
+    () => (isArrakis ? null : generateLitWallDataUrl(W, H)),
+    [W, H, isArrakis]
+  );
 
   const lamps = [
     { cx: W * 0.193, cord: H * 0.25, sw: 86 * s, sh: 38 * s },
@@ -109,19 +115,28 @@ function VideoclubHeader() {
     { cx: W * 0.807, cord: H * 0.27, sw: 86 * s, sh: 38 * s },
   ];
 
+  const neon = scene.neon;
   const neonRailW = Math.min(W * 0.84, 556 * s);
   const neonRailX = (W - neonRailW) / 2;
-  const neonY = H * 0.80;
-  const railY1 = neonY - 25 * s;
-  const railY2 = neonY + 25 * s;
+  const neonY = isArrakis ? H - 84 * s : H * 0.80;
+  const railY1 = neonY - 24 * s;
+  const railY2 = neonY + 24 * s;
+  const postLeftX = neonRailX + neonRailW * 0.08;
+  const postRightX = neonRailX + neonRailW * 0.92;
 
   return (
     <div
       ref={headerRef}
-      className="vc-header-wall"
-      style={{ backgroundImage: `url(${wallUrl})` }}
+      className={`vc-header-wall ${isArrakis ? "scene-arrakis-header" : ""}`}
+      style={isArrakis ? undefined : { backgroundImage: `url(${wallUrl})` }}
       aria-hidden="true"
     >
+      {isArrakis && (
+        <>
+          <div className="arrakis-sun-haze" />
+          <div className="arrakis-spice-dust" />
+        </>
+      )}
       <svg
         className="vc-header-svg"
         viewBox={`0 0 ${W} ${H}`}
@@ -168,18 +183,16 @@ function VideoclubHeader() {
             <stop offset="0%" stopColor="#28272b" />
             <stop offset="100%" stopColor="#121215" />
           </linearGradient>
-          {/* Crimson specular glint along mounting rails */}
+          {/* Specular glint along mounting rails adapted to scene neon */}
           <linearGradient id="railGlint" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="rgba(184,29,19,0)" />
-            <stop offset="8%" stopColor="rgba(184,29,19,0.6)" />
-            <stop offset="24%" stopColor="rgba(238,45,32,0.8)" />
-            <stop offset="50%" stopColor="rgba(255,59,43,0.85)" />
-            <stop offset="76%" stopColor="rgba(238,45,32,0.8)" />
-            <stop offset="92%" stopColor="rgba(184,29,19,0.6)" />
-            <stop offset="100%" stopColor="rgba(184,29,19,0)" />
+            <stop offset="0%" stopColor={neon.railGlintStart} />
+            <stop offset="20%" stopColor={neon.railGlintMid} />
+            <stop offset="50%" stopColor={neon.railGlintMid} />
+            <stop offset="80%" stopColor={neon.railGlintMid} />
+            <stop offset="100%" stopColor={neon.railGlintStart} />
           </linearGradient>
           <filter id="neonTubeGlow" x="-15%" y="-30%" width="130%" height="160%">
-            <feGaussianBlur stdDeviation="4.5" result="blur" />
+            <feGaussianBlur stdDeviation="5" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -187,45 +200,57 @@ function VideoclubHeader() {
           </filter>
         </defs>
 
-        {/* 1. Three physical hanging conical pendant lamps */}
-        {lamps.map((l, idx) => {
-          const rimY = l.cord + l.sh;
-          const nh = 6.2 * s;
-          const rh = l.sw * 0.5;
-          const d = `M ${l.cx - nh} ${l.cord + 2 * s} L ${l.cx + nh} ${l.cord + 2 * s} C ${l.cx + nh + rh * 0.25} ${l.cord + l.sh * 0.36}, ${l.cx + rh * 0.92} ${l.cord + l.sh * 0.78}, ${l.cx + rh} ${rimY} L ${l.cx - rh} ${rimY} C ${l.cx - rh * 0.92} ${l.cord + l.sh * 0.78}, ${l.cx - nh - rh * 0.25} ${l.cord + l.sh * 0.36}, ${l.cx - nh} ${l.cord + 2 * s} Z`;
-          return (
-            <g key={idx}>
-              <rect x={l.cx + 3 * s} y={4 * s} width={2.6 * s} height={l.cord - 4 * s} fill="rgba(0,0,0,0.28)" />
-              <rect x={l.cx - 9 * s} y={0} width={18 * s} height={4.5 * s} rx={1.5 * s} fill="#18191e" />
-              <rect x={l.cx - 1.3 * s} y={4 * s} width={2.6 * s} height={l.cord - 4 * s} fill="url(#cordGrad)" />
-              <rect x={l.cx - 5.2 * s} y={l.cord - 6 * s} width={10.4 * s} height={8.5 * s} rx={2 * s} fill="url(#brassCollar)" />
-              <path d={d} fill="url(#shadeGrad)" />
-              <ellipse cx={l.cx} cy={rimY} rx={rh - 1.2 * s} ry={4.8 * s} fill="url(#brassReflector)" />
-              <ellipse cx={l.cx} cy={rimY - 0.5 * s} rx={rh * 0.38} ry={2.3 * s} fill="url(#opalBulb)" />
-              <ellipse cx={l.cx} cy={rimY} rx={rh} ry={4.8 * s} fill="none" stroke="#141519" strokeWidth={1.2 * s} />
-            </g>
-          );
-        })}
+        {/* 1. Three physical hanging conical pendant lamps (only in classic indoor Videoclub) */}
+        {!isArrakis &&
+          lamps.map((l, idx) => {
+            const rimY = l.cord + l.sh;
+            const nh = 6.2 * s;
+            const rh = l.sw * 0.5;
+            const d = `M ${l.cx - nh} ${l.cord + 2 * s} L ${l.cx + nh} ${l.cord + 2 * s} C ${l.cx + nh + rh * 0.25} ${l.cord + l.sh * 0.36}, ${l.cx + rh * 0.92} ${l.cord + l.sh * 0.78}, ${l.cx + rh} ${rimY} L ${l.cx - rh} ${rimY} C ${l.cx - rh * 0.92} ${l.cord + l.sh * 0.78}, ${l.cx - nh - rh * 0.25} ${l.cord + l.sh * 0.36}, ${l.cx - nh} ${l.cord + 2 * s} Z`;
+            return (
+              <g key={idx}>
+                <rect x={l.cx + 3 * s} y={4 * s} width={2.6 * s} height={l.cord - 4 * s} fill="rgba(0,0,0,0.28)" />
+                <rect x={l.cx - 9 * s} y={0} width={18 * s} height={4.5 * s} rx={1.5 * s} fill="#18191e" />
+                <rect x={l.cx - 1.3 * s} y={4 * s} width={2.6 * s} height={l.cord - 4 * s} fill="url(#cordGrad)" />
+                <rect x={l.cx - 5.2 * s} y={l.cord - 6 * s} width={10.4 * s} height={8.5 * s} rx={2 * s} fill="url(#brassCollar)" />
+                <path d={d} fill="url(#shadeGrad)" />
+                <ellipse cx={l.cx} cy={rimY} rx={rh - 1.2 * s} ry={4.8 * s} fill="url(#brassReflector)" />
+                <ellipse cx={l.cx} cy={rimY - 0.5 * s} rx={rh * 0.38} ry={2.3 * s} fill="url(#opalBulb)" />
+                <ellipse cx={l.cx} cy={rimY} rx={rh} ry={4.8 * s} fill="none" stroke="#141519" strokeWidth={1.2 * s} />
+              </g>
+            );
+          })}
 
-        {/* 2. Physical gunmetal mounting rails behind the CINEMAPP neon sign */}
+        {/* 2. Physical mounting frame behind the CINEMAPP neon sign (+ standing posts on Arrakis!) */}
+        {neon.standingPosts && (
+          <g>
+            {[postLeftX, postRightX].map((px, i) => (
+              <g key={i}>
+                <rect x={px - 2.6 * s} y={railY1 - 4 * s} width={5.2 * s} height={H - railY1 + 8 * s} rx={1.5 * s} fill="#261910" />
+                <rect x={px - 1.2 * s} y={railY1 - 4 * s} width={2.0 * s} height={H - railY1 + 8 * s} fill="rgba(255,196,92,0.22)" />
+                <rect x={px - 8 * s} y={H - 5 * s} width={16 * s} height={6 * s} rx={1.5 * s} fill="#1d130c" />
+              </g>
+            ))}
+          </g>
+        )}
         {[railY1, railY2].map((ry, i) => (
           <g key={i}>
-            <rect x={neonRailX} y={ry + 3.4 * s} width={neonRailW} height={4.2 * s} rx={2 * s} fill="rgba(0,0,0,0.65)" />
+            <rect x={neonRailX} y={ry + 3.4 * s} width={neonRailW} height={4.2 * s} rx={2 * s} fill="rgba(0,0,0,0.55)" />
             <rect x={neonRailX} y={ry} width={neonRailW} height={3.8 * s} rx={2 * s} fill="url(#railMetal)" />
             <rect x={neonRailX} y={ry + 0.3 * s} width={neonRailW} height={1.5 * s} rx={1 * s} fill="url(#railGlint)" />
           </g>
         ))}
 
-        {/* 3. Hollow glass-tube CINEMAPP neon sign (exact 4-layer Android stroke!) */}
+        {/* 3. Hollow glass-tube CINEMAPP neon sign adapted to active scene */}
         <g fontFamily="'Chonburi', serif" fontSize={86 * s} letterSpacing={-1.5 * s} textAnchor="middle" dominantBaseline="central">
-          {/* Wall shadow */}
-          <text x={W * 0.5 + 2 * s} y={neonY + 4 * s} fill="none" stroke="rgba(6,2,2,0.45)" strokeWidth={3.8 * s}>CINEMAPP</text>
-          {/* Tight crimson outer optical glow */}
-          <text x={W * 0.5} y={neonY} fill="none" stroke="#e5281b" strokeWidth={3.4 * s} filter="url(#neonTubeGlow)">CINEMAPP</text>
-          {/* Vivid crimson neon glass tube */}
-          <text x={W * 0.5} y={neonY} fill="none" stroke="#ff4636" strokeWidth={2.2 * s}>CINEMAPP</text>
-          {/* Crisp warm-white incandescent inner filament */}
-          <text x={W * 0.5} y={neonY} fill="none" stroke="#ffeae3" strokeWidth={0.95 * s}>CINEMAPP</text>
+          {/* Wall/sky contrast shadow */}
+          <text x={W * 0.5 + 2 * s} y={neonY + 4 * s} fill="none" stroke="rgba(16,8,2,0.52)" strokeWidth={4.2 * s}>CINEMAPP</text>
+          {/* Outer optical glow */}
+          <text x={W * 0.5} y={neonY} fill="none" stroke={neon.glow} strokeWidth={4.2 * s} filter="url(#neonTubeGlow)">CINEMAPP</text>
+          {/* Main neon glass tube */}
+          <text x={W * 0.5} y={neonY} fill="none" stroke={neon.tube} strokeWidth={2.4 * s}>CINEMAPP</text>
+          {/* Crisp incandescent inner filament */}
+          <text x={W * 0.5} y={neonY} fill="none" stroke={neon.core} strokeWidth={1.0 * s}>CINEMAPP</text>
         </g>
       </svg>
     </div>
@@ -263,6 +288,7 @@ function mergeFilmsAndTrophies(films, activeTrophies) {
 export default function ShelfView({
   films,
   activeTrophies = [],
+  sceneId = "videoclub",
   tab,
   zoom,
   showStickers,
@@ -275,6 +301,8 @@ export default function ShelfView({
   const cabinetRef = useRef(null);
   const [shelfInnerWidth, setShelfInnerWidth] = useState(() => Math.max(800, window.innerWidth - 110));
   const textures = useMemo(() => getVideoclubTextures(), []);
+  const scene = useMemo(() => getSceneById(sceneId), [sceneId]);
+  const isArrakis = scene.id === "arrakis";
 
   useEffect(() => {
     const el = cabinetRef.current;
@@ -355,7 +383,14 @@ export default function ShelfView({
 
   return (
     <div
-      className="videoclub-viewport"
+      className={`videoclub-viewport ${isArrakis ? "viewport-arrakis" : ""}`}
+      style={
+        isArrakis
+          ? {
+              backgroundImage: `url(${scene.worldImage}), url(${scene.loopImage})`,
+            }
+          : undefined
+      }
       onWheel={(e) => {
         if (e.ctrlKey || e.metaKey) {
           e.preventDefault();
@@ -363,11 +398,11 @@ export default function ShelfView({
         }
       }}
     >
-      {/* 1:1 Android Lit Plaster Wall + Conical Lamps + Hollow Glass Neon Sign */}
-      <VideoclubHeader />
+      {/* Adaptive 3D Header (Classic Videoclub or Arrakis Dune) */}
+      <VideoclubHeader scene={scene} />
 
       {/* Full-Width Aged Solid-Walnut Bookshelf (exact Android wood textures & joinery!) */}
-      <section ref={cabinetRef} className="wood-cabinet">
+      <section ref={cabinetRef} className={`wood-cabinet ${isArrakis ? "cabinet-arrakis" : ""}`}>
         <div
           className="wood-post wood-post-left"
           style={{ backgroundImage: `url(${textures.post})` }}
