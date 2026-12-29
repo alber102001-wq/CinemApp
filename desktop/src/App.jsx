@@ -33,6 +33,7 @@ import {
   saveTrophyPlacements,
 } from "./model/trophyCatalog";
 import {
+  fetchSupporterStatus,
   getSceneById,
   hasProScenesAccess,
   isCreatorEmail,
@@ -74,6 +75,8 @@ export default function App() {
   const [trophyPlacements, setTrophyPlacements] = useState(() => loadTrophyPlacements());
   const [selectedSceneId, setSelectedSceneId] = useState(() => loadSelectedSceneId());
   const [previewSceneId, setPreviewSceneId] = useState(null);
+  const [remoteSupporter, setRemoteSupporter] = useState(false);
+  const [checkingSupporter, setCheckingSupporter] = useState(false);
   const [shareFilm, setShareFilm] = useState(null);
   const [toast, setToast] = useState("");
   const [deferredInstall, setDeferredInstall] = useState(null);
@@ -126,6 +129,7 @@ export default function App() {
     const unsubReq = observeIncomingRequests(user.uid, (list) => setRequests(list));
 
     ensureOwnProfile(user.uid, user.displayName, 0, 0).catch(() => {});
+    fetchSupporterStatus(user.email).then((ok) => setRemoteSupporter(ok));
 
     return () => {
       unsubFilms();
@@ -217,9 +221,18 @@ export default function App() {
   const activeProfile = visitingProfile || ownProfile;
   const activeHandle = activeProfile?.handle ? `@${activeProfile.handle}` : user?.displayName || "@cinefilo";
   const isCreator = isCreatorEmail(user?.email);
-  const hasProAccess = hasProScenesAccess(user, ownProfile);
+  const hasProAccess = hasProScenesAccess(user, ownProfile, remoteSupporter);
   const effectiveSceneId = previewSceneId || (hasProAccess || selectedSceneId === "videoclub" ? selectedSceneId : "videoclub");
   const activeScene = getSceneById(effectiveSceneId);
+
+  const handleCheckSupporter = async () => {
+    if (!user?.email) return;
+    setCheckingSupporter(true);
+    const ok = await fetchSupporterStatus(user.email);
+    setRemoteSupporter(ok);
+    setCheckingSupporter(false);
+    showToast(ok ? "¡Gracias por tu apoyo! Escenarios desbloqueados" : "Aún no aparece tu apoyo con este correo");
+  };
 
   const handleSelectScene = (id) => {
     setPreviewSceneId(null);
@@ -615,6 +628,8 @@ export default function App() {
           activeSceneId={selectedSceneId}
           isCreator={isCreator}
           hasProAccess={hasProAccess}
+          checkingSupporter={checkingSupporter}
+          onCheckSupporter={handleCheckSupporter}
           onSelectScene={handleSelectScene}
           onPreviewScene={handlePreviewScene}
           onClose={() => setActiveModal(null)}

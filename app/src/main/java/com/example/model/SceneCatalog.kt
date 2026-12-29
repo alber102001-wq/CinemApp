@@ -17,8 +17,9 @@ data class SceneSpec(
 object SceneCatalog {
     const val ID_VIDEOCLUB = "videoclub"
     const val ID_ARRAKIS = "arrakis"
-    const val KOFI_SUPPORT_URL = "https://ko-fi.com/"
-    const val SUPPORT_PRICE_LABEL = "0,99 €"
+    const val KOFI_SUPPORT_URL = "https://ko-fi.com/albertoperezagundez"
+    const val SUPPORTER_STATUS_URL = "https://cinemapp-tmdb-proxy.alber102001.workers.dev/supporter-status"
+    const val SUPPORT_PRICE_LABEL = "1,00 €"
 
     private val CREATOR_EMAILS = setOf("alber102001@gmail.com")
 

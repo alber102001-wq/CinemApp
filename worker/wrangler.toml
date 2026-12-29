@@ -1,3 +1,7 @@
 name = "cinemapp-tmdb-proxy"
 main = "tmdb-proxy.js"
 compatibility_date = "2026-01-01"
+
+[[kv_namespaces]]
+binding = "SUPPORTERS_KV"
+id = "46f88ca8887c41ea9a3b297781fb908d"

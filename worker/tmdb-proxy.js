@@ -6,6 +6,21 @@
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const GITHUB_RELEASES_URL = "https://github.com/alber102001-wq/CinemApp/releases/latest";
 const WEB_APP_BASE = "https://alber102001-wq.github.io/CinemApp/app/";
+const CREATOR_EMAILS = new Set(["alber102001@gmail.com"]);
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 
 const ALLOWED_ORIGINS = [
   "https://alber102001-wq.github.io",
@@ -142,6 +157,97 @@ export default {
       });
     }
 
+    const url = new URL(request.url);
+
+    // 1) Ko-fi Webhook (POST /kofi-webhook) — verifies KOFI_VERIFICATION_TOKEN and unlocks email hash in SUPPORTERS_KV
+    if (url.pathname === "/kofi-webhook") {
+      if (request.method !== "POST") {
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (!env.KOFI_VERIFICATION_TOKEN || !env.SUPPORTERS_KV) {
+        return new Response(JSON.stringify({ error: "Webhook not configured" }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      let payload = null;
+      try {
+        const ct = request.headers.get("Content-Type") || "";
+        if (ct.includes("application/x-www-form-urlencoded")) {
+          const form = await request.formData();
+          payload = JSON.parse(String(form.get("data") || "{}"));
+        } else {
+          const text = await request.text();
+          if (text.startsWith("data=")) {
+            payload = JSON.parse(decodeURIComponent(text.slice(5).replace(/\+/g, " ")));
+          } else {
+            payload = JSON.parse(text);
+          }
+        }
+      } catch {
+        return new Response(JSON.stringify({ error: "Invalid payload" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      if (!constantTimeEqual(String(payload?.verification_token || ""), String(env.KOFI_VERIFICATION_TOKEN))) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      const email = String(payload?.email || "").trim().toLowerCase();
+      const amount = parseFloat(String(payload?.amount || "0"));
+      if (email && email.includes("@") && amount >= 0.5) {
+        const hash = await sha256Hex(email);
+        await env.SUPPORTERS_KV.put(
+          `supporter:${hash}`,
+          JSON.stringify({
+            unlockedAt: Date.now(),
+            type: String(payload?.type || "Donation"),
+            currency: String(payload?.currency || "EUR"),
+          })
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // 2) Supporter status check (GET /supporter-status?email=...)
+    if (url.pathname === "/supporter-status") {
+      if (request.method !== "GET") {
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: { "Content-Type": "application/json", ...cors },
+        });
+      }
+      const email = (url.searchParams.get("email") || "").trim().toLowerCase();
+      let supporter = false;
+      if (email && CREATOR_EMAILS.has(email)) {
+        supporter = true;
+      } else if (email && email.includes("@") && env.SUPPORTERS_KV) {
+        const hash = await sha256Hex(email);
+        const val = await env.SUPPORTERS_KV.get(`supporter:${hash}`);
+        supporter = val !== null;
+      }
+      return new Response(JSON.stringify({ supporter }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          ...cors,
+        },
+      });
+    }
+
     if (request.method !== "GET") {
       return new Response(JSON.stringify({ error: "Method not allowed" }), {
         status: 405,
@@ -149,7 +255,6 @@ export default {
       });
     }
 
-    const url = new URL(request.url);
     const shareMatch = SHARE_REVIEW_RE.exec(url.pathname);
     if (shareMatch) {
       return renderShareRedirectPage(shareMatch[1], shareMatch[2], url.searchParams);

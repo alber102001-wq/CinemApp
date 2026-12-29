@@ -202,6 +202,44 @@ class CinemAppViewModel(
         startCloudObservation()
         startSocialObservation()
         checkForUpdates(manual = false)
+        refreshSupporterStatus(showFeedback = false)
+    }
+
+    fun refreshSupporterStatus(showFeedback: Boolean = true) {
+        val email = userEmail?.trim()?.lowercase().orEmpty()
+        if (email.isEmpty()) return
+        if (com.example.model.SceneCatalog.isCreatorEmail(email)) {
+            _uiState.update { it.copy(isCreator = true, hasProScenesAccess = true) }
+            return
+        }
+        viewModelScope.launch {
+            val unlocked = withContext(Dispatchers.IO) {
+                runCatching {
+                    val encoded = java.net.URLEncoder.encode(email, "UTF-8")
+                    val conn = java.net.URL("${com.example.model.SceneCatalog.SUPPORTER_STATUS_URL}?email=$encoded")
+                        .openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("Accept", "application/json")
+                    try {
+                        if (conn.responseCode != 200) return@runCatching false
+                        val txt = conn.inputStream.bufferedReader().use { it.readText() }
+                        org.json.JSONObject(txt).optBoolean("supporter", false)
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.getOrDefault(false)
+            }
+            _uiState.update {
+                it.copy(
+                    hasProScenesAccess = it.isCreator || unlocked,
+                    toastMessage = if (showFeedback) {
+                        if (unlocked) "¡Gracias por tu apoyo! Escenarios desbloqueados"
+                        else "Aún no aparece tu apoyo con este correo"
+                    } else it.toastMessage,
+                )
+            }
+        }
     }
 
     fun openScenes() {

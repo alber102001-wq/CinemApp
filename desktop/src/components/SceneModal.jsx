@@ -6,6 +6,8 @@ export default function SceneModal({
   activeSceneId,
   isCreator,
   hasProAccess,
+  checkingSupporter = false,
+  onCheckSupporter,
   onSelectScene,
   onPreviewScene,
   onClose,
@@ -47,15 +49,27 @@ export default function SceneModal({
                 CinemApp es 100% gratis y sin anuncios. Apoya el proyecto en Ko-fi con tu mismo correo de Google y desbloquea todos los escenarios 3D para siempre en Android, Windows y Web.
               </p>
             </div>
-            <a
-              href={KOFI_SUPPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="primary-pill-btn support-kofi-btn"
-            >
-              <span>Apoyar ({SUPPORT_PRICE_LABEL})</span>
-              <ExternalLink size={15} />
-            </a>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <a
+                href={KOFI_SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="primary-pill-btn support-kofi-btn"
+              >
+                <span>Apoyar ({SUPPORT_PRICE_LABEL})</span>
+                <ExternalLink size={15} />
+              </a>
+              {onCheckSupporter && (
+                <button
+                  type="button"
+                  className="ghost-pill-btn"
+                  disabled={checkingSupporter}
+                  onClick={onCheckSupporter}
+                >
+                  {checkingSupporter ? "Comprobando…" : "Ya he apoyado"}
+                </button>
+              )}
+            </div>
           </div>
         )}
 

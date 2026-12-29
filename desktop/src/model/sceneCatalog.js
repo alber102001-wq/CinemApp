@@ -1,8 +1,9 @@
 /* 3D Immersive Shelf Scenes Catalog + Creator/Ko-fi Supporter gating */
 
 export const CREATOR_EMAILS = ["alber102001@gmail.com"];
-export const KOFI_SUPPORT_URL = "https://ko-fi.com/";
-export const SUPPORT_PRICE_LABEL = "0,99 €";
+export const KOFI_SUPPORT_URL = "https://ko-fi.com/albertoperezagundez";
+export const SUPPORTER_STATUS_URL = "https://cinemapp-tmdb-proxy.alber102001.workers.dev/supporter-status";
+export const SUPPORT_PRICE_LABEL = "1,00 €";
 
 export const SCENES = [
   {
@@ -45,10 +46,27 @@ export function isCreatorEmail(email) {
   return clean.length > 0 && CREATOR_EMAILS.includes(clean);
 }
 
-export function hasProScenesAccess(user, profile) {
+export function hasProScenesAccess(user, profile, remoteSupporter = false) {
   if (isCreatorEmail(user?.email)) return true;
+  if (remoteSupporter === true) return true;
   if (profile?.supporter === true) return true;
   return false;
+}
+
+export async function fetchSupporterStatus(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  if (!clean) return false;
+  if (isCreatorEmail(clean)) return true;
+  try {
+    const resp = await fetch(`${SUPPORTER_STATUS_URL}?email=${encodeURIComponent(clean)}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    return Boolean(data?.supporter);
+  } catch {
+    return false;
+  }
 }
 
 export function getSceneById(id) {
