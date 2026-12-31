@@ -326,40 +326,41 @@ fun ShelfScreen(
                         },
                 ) {
                     if (isArrakis) {
-                        // Seamless desert sky extension above y=0 (behind status bar & top pill — zero brown bar!)
+                        // Seamless desert sky extension far above y=0 (behind any status bar / tall display — zero cutoff line!)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
-                                .offset(y = (-258).dp)
+                                .height(360.dp)
+                                .offset(y = (-355).dp)
                                 .background(
                                     Brush.verticalGradient(
-                                        0f to Color(0xFFE3D7C6),
-                                        0.65f to Color(0xFFD8C7B2),
+                                        0f to Color(0xFFD8C8B4),
+                                        0.55f to Color(0xFFD4C2AC),
                                         1f to Color(0xFFD1BEA7),
                                     )
                                 ),
                         )
-                        // Zoomed-in immersive Arrakeen panorama (~1.38x closer for mobile impact) from behind top pill down to shelf crown
+                        // Zoomed-in immersive Arrakeen panorama extending all the way behind the status bar down to shelf crown
                         Image(
                             painter = painterResource(id = com.example.R.drawable.scene_arrakis),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            alignment = Alignment.Center,
+                            alignment = Alignment.BottomCenter,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(550.dp)
-                                .offset(y = (-125).dp),
+                                .height(600.dp)
+                                .offset(y = (-175).dp),
                         )
-                        // Soft top sky fade so panorama top blends invisibly into the sky extension behind status bar
+                        // Ultra-soft feathered top sky blend so there is ZERO horizontal seam anywhere near the status bar
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(70.dp)
-                                .offset(y = (-125).dp)
+                                .height(130.dp)
+                                .offset(y = (-175).dp)
                                 .background(
                                     Brush.verticalGradient(
                                         0f to Color(0xFFD1BEA7),
+                                        0.35f to Color(0x99D1BEA7),
                                         1f to Color.Transparent,
                                     )
                                 ),
